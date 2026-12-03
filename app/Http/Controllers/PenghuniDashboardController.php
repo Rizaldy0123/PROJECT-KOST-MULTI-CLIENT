@@ -28,11 +28,14 @@ class PenghuniDashboardController extends Controller
 
         $activeContract = $contracts->firstWhere('status', 'aktif');
 
-        $properties = Property::where('status', 'aktif')->orderBy('nama_properti')->get();
+        $properties = Property::where('status', 'aktif')
+            ->orderBy('nama_properti')
+            ->get();
 
         $rooms = Room::where('status', 'tersedia')
             ->whereHas('property', function ($q) use ($request) {
                 $q->where('status', 'aktif');
+
                 if ($request->filled('property_id')) {
                     $q->where('id', $request->property_id);
                 }
@@ -106,7 +109,7 @@ class PenghuniDashboardController extends Controller
 
         $notifications = Notification::where('client_id', $clientUser->client_id)
             ->where('user_id', $user->id)
-            ->orderBy('status_baca', 'asc') // Belum dibaca tampil di atas
+            ->orderBy('status_baca', 'asc')
             ->latest('created_at')
             ->get();
 
@@ -125,7 +128,6 @@ class PenghuniDashboardController extends Controller
             ->where('user_id', $user->id)
             ->findOrFail($id);
 
-        // Ubah menjadi 1 (atau 'sudah_dibaca' jika kolom bertipe string/enum)
         $notification->update([
             'status_baca' => 1,
         ]);
@@ -135,9 +137,17 @@ class PenghuniDashboardController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'judul' => 'required|string|max:100',
             'deskripsi' => 'required|string|max:500',
+        ], [
+            'judul.required' => 'Judul masalah wajib diisi.',
+            'judul.string' => 'Judul masalah harus berupa teks.',
+            'judul.max' => 'Judul masalah maksimal 100 karakter.',
+
+            'deskripsi.required' => 'Detail kerusakan wajib diisi.',
+            'deskripsi.string' => 'Detail kerusakan harus berupa teks.',
+            'deskripsi.max' => 'Detail kerusakan maksimal 500 karakter.',
         ]);
 
         $clientUser = $this->currentPenghuni();
@@ -156,8 +166,8 @@ class PenghuniDashboardController extends Controller
             'client_id' => $clientUser->client_id,
             'room_id' => $contract->room_id,
             'pelapor_id' => $clientUser->id,
-            'judul' => $request->judul,
-            'deskripsi' => $request->deskripsi,
+            'judul' => $validated['judul'],
+            'deskripsi' => $validated['deskripsi'],
             'status' => 'diajukan',
         ]);
 
@@ -180,10 +190,12 @@ class PenghuniDashboardController extends Controller
         $user = Auth::user();
         $clientUser = $this->currentPenghuni();
         $contract = $this->activeContract($clientUser);
+
         $contracts = Contract::where('client_user_id', $clientUser->id)
             ->with(['room.property', 'room.roomType'])
             ->latest('id')
             ->get();
+
         $properties = Property::where('status', 'aktif')
             ->orderBy('nama_properti')
             ->get();

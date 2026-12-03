@@ -3,60 +3,176 @@
 @section('title', 'Edit Kontrak Sewa - KostWangi')
 
 @section('content')
-<div class="max-w-2xl mx-auto bg-white p-6 rounded-lg shadow">
-    <h2 class="text-xl font-bold text-gray-800 mb-6">Edit Kontrak Sewa</h2>
+<div class="w-full max-w-4xl mx-auto space-y-6">
 
-    <form action="{{ route('admin.contracts.update', $contract->id) }}" method="POST" class="space-y-4">
+    <div>
+        <a href="{{ route('admin.contracts.index') }}"
+           class="inline-flex text-sm text-gray-500 hover:text-blue-600 mb-3">
+            ← Kembali ke Daftar Kontrak
+        </a>
+
+        <h1 class="text-xl sm:text-2xl font-bold text-gray-800">
+            Edit Kontrak Sewa
+        </h1>
+        <p class="text-sm text-gray-500 mt-1">
+            Perbarui informasi kontrak sewa penghuni.
+        </p>
+    </div>
+
+    <div class="text-xs text-gray-500">
+        <span class="text-red-500 font-bold">*</span> Wajib diisi.
+    </div>
+
+    @if ($errors->any())
+        <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700">
+            <p class="font-semibold text-sm mb-2">Periksa kembali data berikut:</p>
+            <ul class="list-disc pl-5 text-sm space-y-1">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    <form action="{{ route('admin.contracts.update', $contract->id) }}"
+          method="POST"
+          class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+
         @csrf
         @method('PUT')
 
-        <div class="grid grid-cols-2 gap-4">
+        <div class="p-4 sm:p-6 lg:p-8 space-y-6">
+
+            <div class="border-b border-gray-100 pb-4">
+                <h2 class="font-bold text-gray-800">Informasi Penyewa dan Kamar</h2>
+                <p class="text-xs text-gray-500 mt-1">
+                    Periksa data penghuni dan kamar yang terdaftar.
+                </p>
+            </div>
+
             <div>
-                <label class="block text-sm font-medium text-gray-700">Pilih Penghuni</label>
-                <select name="client_user_id" required class="w-full mt-1 p-2 border rounded-md">
+                <label class="block text-sm font-semibold text-gray-700 mb-2">
+                    Pilih Penghuni <span class="text-red-500">*</span>
+                </label>
+
+                <select name="client_user_id" required
+                        class="w-full px-4 py-3 border border-gray-300 rounded-lg bg-white text-sm focus:ring-2 focus:ring-blue-500 outline-none">
                     @foreach($users as $user)
-                        <option value="{{ $user->id }}" {{ $contract->client_user_id == $user->id ? 'selected' : '' }}>
+                        <option value="{{ $user->id }}"
+                            {{ old('client_user_id', $contract->client_user_id) == $user->id ? 'selected' : '' }}>
                             {{ $user->name }} ({{ $user->email }})
                         </option>
                     @endforeach
                 </select>
+
+                @error('client_user_id')
+                    <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                @enderror
             </div>
+
             <div>
-                <label class="block text-sm font-medium text-gray-700">Pilih Kamar</label>
-                <select name="room_id" required class="w-full mt-1 p-2 border rounded-md">
+                <label class="block text-sm font-semibold text-gray-700 mb-2">
+                    Pilih Kamar <span class="text-red-500">*</span>
+                </label>
+
+                <select name="room_id" required
+                        class="w-full px-4 py-3 border border-gray-300 rounded-lg bg-white text-sm focus:ring-2 focus:ring-blue-500 outline-none">
                     @foreach($rooms as $room)
-                        <option value="{{ $room->id }}" {{ $contract->room_id == $room->id ? 'selected' : '' }}>
-                            Kamar {{ $room->nomor_kamar }} - {{ $room->property->nama_properti }} (Rp {{ number_format($room->harga, 0, ',', '.') }})
+                        <option value="{{ $room->id }}"
+                            {{ old('room_id', $contract->room_id) == $room->id ? 'selected' : '' }}>
+                            Kamar {{ $room->nomor_kamar }} -
+                            {{ $room->property->nama_properti }}
+                            (Rp {{ number_format($room->harga, 0, ',', '.') }})
                         </option>
                     @endforeach
                 </select>
-            </div>
-        </div>
 
-        <div class="grid grid-cols-2 gap-4">
+                @error('room_id')
+                    <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div class="border-b border-gray-100 pb-4 pt-2">
+                <h2 class="font-bold text-gray-800">Masa Sewa</h2>
+                <p class="text-xs text-gray-500 mt-1">
+                    Atur tanggal berlaku kontrak.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">
+                        Tanggal Mulai <span class="text-red-500">*</span>
+                    </label>
+
+                    <input type="date"
+                           name="start_date"
+                           value="{{ old('start_date', $contract->start_date) }}"
+                           required
+                           class="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+
+                    @error('start_date')
+                        <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">
+                        Tanggal Selesai <span class="text-red-500">*</span>
+                    </label>
+
+                    <input type="date"
+                           name="end_date"
+                           value="{{ old('end_date', $contract->end_date) }}"
+                           required
+                           class="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+
+                    @error('end_date')
+                        <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+
+            </div>
+
             <div>
-                <label class="block text-sm font-medium text-gray-700">Tanggal Mulai (Start Date)</label>
-                <input type="date" name="start_date" value="{{ old('start_date', $contract->start_date) }}" required class="w-full mt-1 p-2 border rounded-md">
+                <label class="block text-sm font-semibold text-gray-700 mb-2">
+                    Status Kontrak <span class="text-red-500">*</span>
+                </label>
+
+                <select name="status"
+                        required
+                        class="w-full px-4 py-3 border border-gray-300 rounded-lg bg-white text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                    <option value="aktif" {{ old('status', $contract->status) == 'aktif' ? 'selected' : '' }}>
+                        Aktif
+                    </option>
+                    <option value="selesai" {{ old('status', $contract->status) == 'selesai' ? 'selected' : '' }}>
+                        Selesai
+                    </option>
+                    <option value="dibatalkan" {{ old('status', $contract->status) == 'dibatalkan' ? 'selected' : '' }}>
+                        Dibatalkan
+                    </option>
+                </select>
+
+                @error('status')
+                    <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                @enderror
             </div>
-            <div>
-                <label class="block text-sm font-medium text-gray-700">Tanggal Selesai (End Date)</label>
-                <input type="date" name="end_date" value="{{ old('end_date', $contract->end_date) }}" required class="w-full mt-1 p-2 border rounded-md">
-            </div>
+
         </div>
 
-        <div>
-            <label class="block text-sm font-medium text-gray-700">Status Kontrak</label>
-            <select name="status" class="w-full mt-1 p-2 border rounded-md">
-                <option value="aktif" {{ $contract->status == 'aktif' ? 'selected' : '' }}>Aktif</option>
-                <option value="selesai" {{ $contract->status == 'selesai' ? 'selected' : '' }}>Selesai</option>
-                <option value="dibatalkan" {{ $contract->status == 'dibatalkan' ? 'selected' : '' }}>Dibatalkan</option>
-            </select>
+        <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 p-4 sm:px-8 sm:py-5 bg-gray-50 border-t border-gray-100">
+            <a href="{{ route('admin.contracts.index') }}"
+               class="inline-flex justify-center px-5 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100">
+                Batal
+            </a>
+
+            <button type="submit"
+                    class="inline-flex justify-center px-5 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700">
+                Perbarui Kontrak
+            </button>
         </div>
 
-        <div class="flex justify-end space-x-3 pt-4">
-            <a href="{{ route('admin.contracts.index') }}" class="px-4 py-2 border text-gray-600 rounded-md">Batal</a>
-            <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-md">Perbarui Kontrak</button>
-        </div>
     </form>
 </div>
 @endsection

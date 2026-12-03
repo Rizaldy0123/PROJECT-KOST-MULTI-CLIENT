@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\MaintenanceTicket;
 use App\Models\Room;
-use App\Models\ClientUser; // Ubah dari User ke ClientUser
+use App\Models\ClientUser;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
 
@@ -22,7 +22,6 @@ class MaintenanceController extends Controller
     public function create()
     {
         $rooms = Room::with('property')->get();
-        // Ambil data dari client_users beserta relasi user-nya
         $users = ClientUser::with('user')->get();
 
         return view('admin.maintenance.create', compact('rooms', 'users'));
@@ -32,16 +31,33 @@ class MaintenanceController extends Controller
     {
         $validated = $request->validate([
             'room_id'    => 'required|exists:rooms,id',
-            'pelapor_id' => 'required|exists:client_users,id', // Validasi ke tabel client_users
+            'pelapor_id' => 'required|exists:client_users,id',
             'judul'      => 'required|string|max:100',
             'deskripsi'  => 'required|string|max:500',
             'status'     => 'required|in:diajukan,diproses,selesai,ditolak',
+        ], [
+            'room_id.required'    => 'Kamar wajib dipilih.',
+            'room_id.exists'      => 'Kamar yang dipilih tidak ditemukan.',
+
+            'pelapor_id.required' => 'Pelapor wajib dipilih.',
+            'pelapor_id.exists'   => 'Data pelapor yang dipilih tidak ditemukan.',
+
+            'judul.required'      => 'Judul perbaikan wajib diisi.',
+            'judul.string'        => 'Judul perbaikan harus berupa teks.',
+            'judul.max'           => 'Judul perbaikan maksimal 100 karakter.',
+
+            'deskripsi.required'  => 'Deskripsi kerusakan wajib diisi.',
+            'deskripsi.string'    => 'Deskripsi kerusakan harus berupa teks.',
+            'deskripsi.max'       => 'Deskripsi kerusakan maksimal 500 karakter.',
+
+            'status.required'     => 'Status perbaikan wajib dipilih.',
+            'status.in'           => 'Status perbaikan yang dipilih tidak valid.',
         ]);
 
         // Ambil client_id otomatis dari properti kamar
         $room = Room::with('property')->findOrFail($validated['room_id']);
         $validated['client_id'] = $room->property->client_id ?? 1;
-        
+
         // Set tanggal pelaporan
         $validated['tanggal_lapor'] = Carbon::now();
 
@@ -63,10 +79,27 @@ class MaintenanceController extends Controller
     {
         $validated = $request->validate([
             'room_id'    => 'required|exists:rooms,id',
-            'pelapor_id' => 'required|exists:client_users,id', // Validasi ke tabel client_users
+            'pelapor_id' => 'required|exists:client_users,id',
             'judul'      => 'required|string|max:100',
             'deskripsi'  => 'required|string|max:500',
             'status'     => 'required|in:diajukan,diproses,selesai,ditolak',
+        ], [
+            'room_id.required'    => 'Kamar wajib dipilih.',
+            'room_id.exists'      => 'Kamar yang dipilih tidak ditemukan.',
+
+            'pelapor_id.required' => 'Pelapor wajib dipilih.',
+            'pelapor_id.exists'   => 'Data pelapor yang dipilih tidak ditemukan.',
+
+            'judul.required'      => 'Judul perbaikan wajib diisi.',
+            'judul.string'        => 'Judul perbaikan harus berupa teks.',
+            'judul.max'           => 'Judul perbaikan maksimal 100 karakter.',
+
+            'deskripsi.required'  => 'Deskripsi kerusakan wajib diisi.',
+            'deskripsi.string'    => 'Deskripsi kerusakan harus berupa teks.',
+            'deskripsi.max'       => 'Deskripsi kerusakan maksimal 500 karakter.',
+
+            'status.required'     => 'Status perbaikan wajib dipilih.',
+            'status.in'           => 'Status perbaikan yang dipilih tidak valid.',
         ]);
 
         $room = Room::with('property')->findOrFail($validated['room_id']);
