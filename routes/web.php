@@ -15,6 +15,7 @@ use App\Http\Controllers\PenghuniSewaController;
 use App\Http\Controllers\PenghuniPembayaranController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\Admin\NotifikasiController;
+use App\Http\Controllers\AdminProfileController;
 
 Route::get('/', function () {
     return view('welcome');
@@ -46,9 +47,19 @@ Route::middleware('auth')->group(function () {
         // Proses mengirim notifikasi
         Route::post('/notifikasi', [NotifikasiController::class, 'store'])
             ->name('notifikasi.store');
+
+        // Profil Admin & Pengaturan Kost
+        Route::get('/profil', [AdminProfileController::class, 'edit'])
+            ->name('profil.edit');
+        Route::put('/profil', [AdminProfileController::class, 'update'])
+            ->name('profil.update');
+        Route::put('/profil/password', [AdminProfileController::class, 'updatePassword'])
+            ->name('profil.password');
     });
 
-    // CRUD Properti Kost
+    // CRUD Properti Kost & Hapus Foto Satuan
+    Route::delete('admin/properties/photos/{photo}', [PropertyController::class, 'destroyPhoto'])
+        ->name('admin.properties.photos.destroy');
     Route::resource('admin/properties', PropertyController::class, [
         'names' => 'admin.properties'
     ]);
@@ -58,7 +69,9 @@ Route::middleware('auth')->group(function () {
         'names' => 'admin.room-types'
     ]);
 
-    // CRUD Unit Kamar
+    // CRUD Unit Kamar & Hapus Foto Satuan
+    Route::delete('admin/rooms/photos/{photo}', [RoomController::class, 'destroyPhoto'])
+        ->name('admin.rooms.photos.destroy');
     Route::resource('admin/rooms', RoomController::class, [
         'names' => 'admin.rooms'
     ]);
@@ -95,6 +108,10 @@ Route::middleware('auth')->group(function () {
     // Halaman utama: Informasi & Sewa Kost
     Route::get('/penghuni/dashboard', [PenghuniDashboardController::class, 'index'])
         ->name('penghuni.dashboard');
+
+    // Detail Kamar untuk Penghuni
+    Route::get('/penghuni/kamar/{room}', [PenghuniSewaController::class, 'showRoom'])
+        ->name('penghuni.kamar.show');
 
     // CRUD Sewa Kost oleh penghuni
     Route::resource('penghuni/sewa', PenghuniSewaController::class, [

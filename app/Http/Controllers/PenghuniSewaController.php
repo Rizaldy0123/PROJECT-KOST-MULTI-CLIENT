@@ -7,242 +7,233 @@ use App\Models\Invoice;
 use App\Models\Notification;
 use App\Models\Room;
 use App\Traits\ResolvesPenghuni;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * @method \App\Models\ClientUser currentPenghuni()
+ */
 class PenghuniSewaController extends Controller
 {
     use ResolvesPenghuni;
 
-    // FORM SEWA (CREATE)
-    public function create(Request $request)
+    // Halaman Detail Kamar (Galeri Foto, Harga, Fasilitas, Status Ketersediaan)
+    public function showRoom(Room $room)
     {
-        $clientUser = $this->currentPenghuni();
+        $room->load(['property', 'roomType', 'photos']);
 
-        if ($this->hasActiveContract($clientUser->id)) {
-            return redirect()->route('penghuni.dashboard')
-                ->with('error', 'Anda masih memiliki sewa aktif. Batalkan sewa tersebut terlebih dahulu jika ingin menyewa kamar lain.');
-        }
-
-        $room = Room::where('status', 'tersedia')
-            ->whereHas('property', fn ($q) => $q->where('status', 'aktif'))
-            ->with(['property', 'roomType'])
-            ->find($request->query('room'));
-
-        if (! $room) {
-            return redirect()->route('penghuni.dashboard')
-                ->with('error', 'Kamar tidak ditemukan atau sudah tidak tersedia.');
-        }
-
-        return view('penghuni.sewa.create', [
+        return view('penghuni.kamar.show', [
             'user' => Auth::user(),
             'room' => $room,
         ]);
     }
 
-    // SIMPAN SEWA (CREATE)
-    public function store(Request $request)
+    // Halaman Form Pengajuan Sewa Kamar
+    public function create(Request $request)
     {
-        $validated = $request->validate([
-            'room_id' => 'required|integer|exists:rooms,id',
-            'start_date' => 'required|date|after_or_equal:today',
-            'durasi_bulan' => 'required|integer|min:1|max:24',
-        ], [
-            'room_id.required' => 'Kamar yang akan disewa tidak ditemukan.',
-            'room_id.integer' => 'Data kamar tidak valid.',
-            'room_id.exists' => 'Kamar yang dipilih tidak ditemukan.',
-
-            'start_date.required' => 'Tanggal mulai sewa wajib diisi.',
-            'start_date.date' => 'Tanggal mulai sewa tidak valid.',
-            'start_date.after_or_equal' => 'Tanggal mulai sewa tidak boleh sebelum hari ini.',
-
-            'durasi_bulan.required' => 'Durasi sewa wajib diisi.',
-            'durasi_bulan.integer' => 'Durasi sewa harus berupa angka bulat.',
-            'durasi_bulan.min' => 'Durasi sewa minimal 1 bulan.',
-            'durasi_bulan.max' => 'Durasi sewa maksimal 24 bulan.',
-        ]);
-
         $clientUser = $this->currentPenghuni();
 
-        if ($this->hasActiveContract($clientUser->id)) {
+        // Cek apakah penghuni sudah memiliki kontrak aktif
+        $activeContract = Contract::where('client_user_id', $clientUser->id)
+            ->where('status', 'aktif')
+            ->first();
+
+        if ($activeContract) {
             return redirect()->route('penghuni.dashboard')
-                ->with('error', 'Anda masih memiliki sewa aktif.');
+                ->with('error', 'Anda sudah memiliki kontrak sewa kamar yang masih aktif.');
         }
 
-        $durasi = (int) $validated['durasi_bulan'];
-        $start = Carbon::parse($validated['start_date']);
-        $end = $start->copy()->addMonths($durasi);
+        $rooms = Room::where('status', 'tersedia')
+            ->whereHas('property', fn ($q) => $q->where('status', 'aktif'))
+            ->with(['property', 'roomType', 'photos'])
+            ->orderBy('nomor_kamar')
+            ->get();
 
-        $result = DB::transaction(function () use (
-            $validated,
-            $clientUser,
-            $start,
-            $end,
-            $durasi
-        ) {
-            // Kunci baris kamar untuk mencegah double booking.
-            $room = Room::whereHas('property', fn ($q) => $q->where('status', 'aktif'))
-                ->where('status', 'tersedia')
-                ->lockForUpdate()
-                ->find($validated['room_id']);
+        $selectedRoomId = $request->query('room_id');
 
-            if (! $room) {
-                return false;
-            }
+        return view('penghuni.sewa.create', [
+            'user'           => Auth::user(),
+            'rooms'          => $rooms,
+            'selectedRoomId' => $selectedRoomId,
+            'minStartDate'   => now()->toDateString(),
+            'maxStartDate'   => now()->addDays(30)->toDateString(),
+        ]);
+    }
 
-            $room->load('property');
+    // Proses Simpan & Konfirmasi Penyewaan Kamar
+    public function store(Request $request)
+    {
+        $clientUser = $this->currentPenghuni();
 
-            $contract = Contract::create([
-                'room_id' => $room->id,
-                'client_id' => $room->property->client_id,
-                'client_user_id' => $clientUser->id,
-                'start_date' => $start->toDateString(),
-                'end_date' => $end->toDateString(),
-                'status' => 'aktif',
-            ]);
+        // Cegah penghuni membuat lebih dari satu kontrak aktif
+        $hasActive = Contract::where('client_user_id', $clientUser->id)
+            ->where('status', 'aktif')
+            ->exists();
 
-            // Buat tagihan awal sesuai durasi sewa.
-            $invoice = Invoice::create([
-                'client_id' => $room->property->client_id,
-                'room_assignment_id' => $contract->id,
-                'jenis_tagihan' => 'sewa',
-                'jumlah' => $room->harga * $durasi,
-                'tanggal_jatuh_tempo' => $start->copy()->addDays(7)->toDateString(),
-                'status' => 'belum_bayar',
-            ]);
-
-            // Kirim notifikasi tagihan kepada penghuni.
-            if ($clientUser->user_id) {
-                $nominal = number_format($invoice->jumlah, 0, ',', '.');
-
-                Notification::create([
-                    'client_id' => $room->property->client_id,
-                    'user_id' => $clientUser->user_id,
-                    'tipe_notifikasi' => 'tagihan',
-                    'pesan' => "Tagihan sewa kamar sebesar Rp {$nominal} telah diterbitkan. Jatuh tempo: {$invoice->tanggal_jatuh_tempo}.",
-                    'status_baca' => 0,
-                ]);
-            }
-
-            $room->update([
-                'status' => 'terisi',
-            ]);
-
-            return true;
-        });
-
-        if (! $result) {
+        if ($hasActive) {
             return redirect()->route('penghuni.dashboard')
-                ->with('error', 'Maaf, kamar tersebut baru saja disewa orang lain atau sudah tidak tersedia.');
+                ->with('error', 'Anda masih memiliki kontrak sewa yang aktif.');
+        }
+
+        $maxStartDate = now()->addDays(30)->toDateString();
+
+        $validated = $request->validate([
+            'room_id'      => 'required|exists:rooms,id',
+            'start_date'   => "required|date|after_or_equal:today|before_or_equal:{$maxStartDate}",
+            'durasi_bulan' => 'required|integer|min:1|max:12',
+        ], [
+            'room_id.required'           => 'Silakan pilih unit kamar terlebih dahulu.',
+            'start_date.required'        => 'Tanggal mulai sewa wajib diisi.',
+            'start_date.after_or_equal'  => 'Tanggal mulai sewa tidak boleh sebelum hari ini.',
+            'start_date.before_or_equal' => 'Tanggal mulai sewa maksimal 30 hari dari hari ini (' . now()->addDays(30)->format('d M Y') . ').',
+            'durasi_bulan.required'      => 'Durasi sewa wajib diisi.',
+            'durasi_bulan.min'           => 'Durasi sewa minimal 1 bulan.',
+            'durasi_bulan.max'           => 'Durasi penyewaan maksimal adalah 12 bulan.',
+        ]);
+
+        try {
+            DB::transaction(function () use ($validated, $clientUser) {
+                // Kunci baris kamar agar tidak terjadi double booking bersamaan
+                $room = Room::with('property')
+                    ->where('id', $validated['room_id'])
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($room->status !== 'tersedia') {
+                    throw new \RuntimeException('Maaf, kamar ini baru saja disewa oleh penghuni lain.');
+                }
+
+                $startDate = Carbon::parse($validated['start_date']);
+                $durasi = (int) $validated['durasi_bulan'];
+                $endDate = $startDate->copy()->addMonths($durasi);
+                $totalTagihan = $room->harga * $durasi;
+
+                // 1. Buat Kontrak Sewa Aktif
+                $contract = Contract::create([
+                    'client_id'      => $room->property->client_id,
+                    'client_user_id' => $clientUser->id,
+                    'room_id'        => $room->id,
+                    'start_date'     => $startDate->toDateString(),
+                    'end_date'       => $endDate->toDateString(),
+                    'status'         => 'aktif',
+                ]);
+
+                // 2. Terbitkan Tagihan Otomatis
+                Invoice::create([
+                    'client_id'           => $room->property->client_id,
+                    'room_assignment_id'  => $contract->id,
+                    'jenis_tagihan'       => 'sewa',
+                    'jumlah'              => $totalTagihan,
+                    'tanggal_jatuh_tempo' => $startDate->copy()->addDays(7)->toDateString(),
+                    'status'              => 'belum_bayar',
+                ]);
+
+                // 3. Ubah Status Kamar Otomatis Menjadi Terisi
+                $room->update(['status' => 'terisi']);
+
+                // 4. Kirim Notifikasi Konfirmasi ke Penghuni
+                if ($clientUser->user_id) {
+                    $nominal = number_format($totalTagihan, 0, ',', '.');
+                    Notification::create([
+                        'client_id'       => $room->property->client_id,
+                        'user_id'         => $clientUser->user_id,
+                        'tipe_notifikasi' => 'tagihan',
+                        'pesan'           => "Sewa Kamar {$room->nomor_kamar} ({$durasi} bulan) berhasil dikonfirmasi. Silakan lunasi tagihan sebesar Rp {$nominal}.",
+                        'status_baca'     => 0,
+                    ]);
+                }
+            });
+        } catch (\RuntimeException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
         }
 
         return redirect()->route('penghuni.tagihan')
-            ->with('success', 'Kamar berhasil disewa! Silakan cek rincian tagihan Anda di bawah ini.');
+            ->with('success', 'Penyewaan kamar berhasil dikonfirmasi! Silakan selesaikan pembayaran tagihan Anda.');
     }
 
-    // FORM UBAH SEWA (UPDATE)
+    // Halaman Edit Kontrak Sewa Penghuni
     public function edit(Contract $contract)
     {
         $this->authorizeContract($contract);
-
-        if ($contract->status !== 'aktif') {
-            return redirect()->route('penghuni.dashboard')
-                ->with('error', 'Hanya sewa yang masih aktif yang dapat diubah.');
-        }
-
         $contract->load(['room.property', 'room.roomType']);
 
-        $durasi = max(1, (int) round(
-            Carbon::parse($contract->start_date)->floatDiffInMonths(
-                Carbon::parse($contract->end_date)
-            )
-        ));
-
         return view('penghuni.sewa.edit', [
-            'user' => Auth::user(),
-            'contract' => $contract,
-            'durasi' => $durasi,
+            'user'         => Auth::user(),
+            'contract'     => $contract,
+            'minStartDate' => now()->toDateString(),
+            'maxStartDate' => now()->addDays(30)->toDateString(),
         ]);
     }
 
-    // SIMPAN PERUBAHAN SEWA (UPDATE)
+    // Proses Update Tanggal/Durasi Sewa oleh Penghuni
     public function update(Request $request, Contract $contract)
     {
         $this->authorizeContract($contract);
 
-        if ($contract->status !== 'aktif') {
-            return redirect()->route('penghuni.dashboard')
-                ->with('error', 'Hanya sewa yang masih aktif yang dapat diubah.');
-        }
+        $maxStartDate = now()->addDays(30)->toDateString();
 
         $validated = $request->validate([
-            'start_date' => 'required|date',
-            'durasi_bulan' => 'required|integer|min:1|max:24',
+            'start_date'   => "required|date|after_or_equal:today|before_or_equal:{$maxStartDate}",
+            'durasi_bulan' => 'required|integer|min:1|max:12',
         ], [
-            'start_date.required' => 'Tanggal mulai sewa wajib diisi.',
-            'start_date.date' => 'Tanggal mulai sewa tidak valid.',
-
-            'durasi_bulan.required' => 'Durasi sewa wajib diisi.',
-            'durasi_bulan.integer' => 'Durasi sewa harus berupa angka bulat.',
-            'durasi_bulan.min' => 'Durasi sewa minimal 1 bulan.',
-            'durasi_bulan.max' => 'Durasi sewa maksimal 24 bulan.',
+            'start_date.after_or_equal'  => 'Tanggal mulai sewa tidak boleh sebelum hari ini.',
+            'start_date.before_or_equal' => 'Tanggal mulai sewa maksimal 30 hari dari hari ini (' . now()->addDays(30)->format('d M Y') . ').',
+            'durasi_bulan.max'           => 'Durasi penyewaan maksimal adalah 12 bulan.',
         ]);
 
-        $start = Carbon::parse($validated['start_date']);
-        $end = $start->copy()->addMonths((int) $validated['durasi_bulan']);
+        $startDate = Carbon::parse($validated['start_date']);
+        $durasi = (int) $validated['durasi_bulan'];
+        $endDate = $startDate->copy()->addMonths($durasi);
 
         $contract->update([
-            'start_date' => $start->toDateString(),
-            'end_date' => $end->toDateString(),
+            'start_date' => $startDate->toDateString(),
+            'end_date'   => $endDate->toDateString(),
         ]);
 
+        // Perbarui nominal tagihan jika masih belum dibayar
+        $unpaidInvoice = $contract->invoices()->where('status', 'belum_bayar')->first();
+        if ($unpaidInvoice && $contract->room) {
+            $unpaidInvoice->update([
+                'jumlah'              => $contract->room->harga * $durasi,
+                'tanggal_jatuh_tempo' => $startDate->copy()->addDays(7)->toDateString(),
+            ]);
+        }
+
         return redirect()->route('penghuni.dashboard')
-            ->with('success', 'Data sewa berhasil diperbarui!');
+            ->with('success', 'Data penyewaan kamar berhasil diperbarui.');
     }
 
-    // BATALKAN SEWA (DELETE)
+    // Pembatalan Sewa oleh Penghuni & Sinkronisasi Otomatis Status Kamar
     public function destroy(Contract $contract)
     {
         $this->authorizeContract($contract);
 
-        if ($contract->status !== 'aktif') {
-            return redirect()->route('penghuni.dashboard')
-                ->with('error', 'Sewa ini sudah tidak aktif.');
-        }
-
         DB::transaction(function () use ($contract) {
-            $contract->update([
-                'status' => 'dibatalkan',
-            ]);
+            $room = $contract->room;
 
-            Room::where('id', $contract->room_id)
-                ->update([
-                    'status' => 'tersedia',
-                ]);
+            // Batalkan tagihan yang belum dibayar
+            $contract->invoices()
+                ->where('status', 'belum_bayar')
+                ->update(['status' => 'dibatalkan']);
+
+            $contract->update(['status' => 'selesai']);
+
+            // Kembalikan status kamar secara otomatis jika tidak ada kontrak aktif lain
+            if ($room) {
+                $room->syncStatusFromContracts();
+            }
         });
 
         return redirect()->route('penghuni.dashboard')
-            ->with('success', 'Sewa berhasil dibatalkan.');
+            ->with('success', 'Penyewaan dibatalkan dan status kamar otomatis kembali tersedia.');
     }
 
-    // PERIKSA SEWA AKTIF
-    private function hasActiveContract(int $clientUserId): bool
-    {
-        return Contract::where('client_user_id', $clientUserId)
-            ->where('status', 'aktif')
-            ->exists();
-    }
-
-    // PASTIKAN KONTRAK MILIK PENGHUNI YANG LOGIN
+    // Pastikan kontrak milik penghuni yang sedang login
     private function authorizeContract(Contract $contract): void
     {
         $clientUser = $this->currentPenghuni();
-
-        abort_unless(
-            (int) $contract->client_user_id === (int) $clientUser->id,
-            403
-        );
+        abort_unless($contract->client_user_id === $clientUser->id, 403);
     }
 }

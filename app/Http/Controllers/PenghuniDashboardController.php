@@ -32,15 +32,36 @@ class PenghuniDashboardController extends Controller
             ->orderBy('nama_properti')
             ->get();
 
-        $rooms = Room::where('status', 'tersedia')
-            ->whereHas('property', function ($q) use ($request) {
+        $rooms = Room::whereHas('property', function ($q) use ($request) {
                 $q->where('status', 'aktif');
 
                 if ($request->filled('property_id')) {
                     $q->where('id', $request->property_id);
                 }
             })
-            ->with(['property', 'roomType'])
+            ->when($request->filled('status'), function ($query) use ($request) {
+                $query->where('status', $request->status);
+            })
+            ->when($request->filled('search'), function ($query) use ($request) {
+                $keyword = trim($request->search);
+                $query->where(function ($q) use ($keyword) {
+                    $q->where('nomor_kamar', 'like', "%{$keyword}%")
+                        ->orWhere('fasilitas', 'like', "%{$keyword}%")
+                        ->orWhereHas('property', function ($propQuery) use ($keyword) {
+                            $propQuery->where('nama_properti', 'like', "%{$keyword}%")
+                                ->orWhere('alamat', 'like', "%{$keyword}%");
+                        })
+                        ->orWhereHas('roomType', function ($typeQuery) use ($keyword) {
+                            $typeQuery->where('nama_tipe', 'like', "%{$keyword}%")
+                                ->orWhere('fasilitas', 'like', "%{$keyword}%");
+                        });
+                });
+            })
+            ->when($request->filled('max_harga'), function ($query) use ($request) {
+                $query->where('harga', '<=', (int) $request->max_harga);
+            })
+            ->with(['property.photos', 'roomType', 'photos'])
+            ->orderByRaw("CASE WHEN status = 'tersedia' THEN 0 ELSE 1 END")
             ->orderBy('harga')
             ->get();
 

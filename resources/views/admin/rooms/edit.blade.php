@@ -3,273 +3,125 @@
 @section('title', 'Edit Unit Kamar - KostWangi')
 
 @section('content')
-<div class="mx-auto w-full max-w-4xl space-y-6">
-
-    <!-- Header -->
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-            <p class="text-sm font-medium text-blue-600">Manajemen Kamar</p>
-            <h1 class="mt-1 text-2xl font-bold text-gray-800">
-                Edit Unit Kamar
-            </h1>
-            <p class="mt-1 text-sm text-gray-500">
-                Perbarui informasi unit kamar yang sudah terdaftar.
-            </p>
-        </div>
-
-        <a href="{{ route('admin.rooms.index') }}"
-           class="inline-flex items-center justify-center rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50">
-            Kembali
-        </a>
+<div class="max-w-3xl mx-auto">
+    <div class="mb-6">
+        <a href="{{ route('admin.rooms.index') }}" class="text-sm text-blue-600 hover:underline">&larr; Kembali ke Data Kamar</a>
+        <h1 class="text-2xl font-bold text-gray-800 mt-2">Edit Kamar {{ $room->nomor_kamar }}</h1>
     </div>
 
-    <!-- Form -->
-    <div class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-
-        <div class="border-b border-gray-100 px-5 py-4 sm:px-7">
-            <h2 class="font-semibold text-gray-800">
-                Informasi Unit Kamar
-            </h2>
-            <p class="mt-1 text-xs text-gray-500">
-                Periksa kembali data kamar sebelum menyimpan perubahan.
-            </p>
-            <p class="mt-2 text-xs text-gray-500">
-                <span class="font-semibold text-red-500">*</span>
-                Wajib diisi. Field tanpa tanda bintang bersifat opsional.
-            </p>
+    @if ($errors->any())
+        <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6 text-sm">
+            <ul class="list-disc list-inside space-y-1">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
         </div>
+    @endif
 
-        <form action="{{ route('admin.rooms.update', $room->id) }}"
-              method="POST"
-              class="space-y-6 p-5 sm:p-7">
+    {{-- Galeri Foto Saat Ini (Hapus Satuan) --}}
+    @if($room->photos->count())
+        <div class="bg-white rounded-xl shadow p-6 mb-6">
+            <h2 class="text-sm font-bold text-gray-700 mb-3">Galeri Foto Kamar Saat Ini ({{ $room->photos->count() }} Foto)</h2>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                @foreach($room->photos as $photo)
+                    <div class="relative group border rounded-lg overflow-hidden">
+                        <img src="{{ asset('storage/' . $photo->photo_path) }}" alt="Foto Kamar" class="w-full h-28 object-cover">
+                        @if($photo->is_primary)
+                            <span class="absolute top-1.5 left-1.5 bg-blue-600 text-white text-[10px] px-2 py-0.5 rounded font-semibold">Utama</span>
+                        @endif
+                        <form action="{{ route('admin.rooms.photos.destroy', $photo->id) }}" method="POST"
+                            onsubmit="return confirm('Hapus foto ini?');" class="absolute top-1.5 right-1.5">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="bg-red-600 text-white text-xs px-2 py-0.5 rounded shadow hover:bg-red-700">
+                                Hapus
+                            </button>
+                        </form>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
 
+    <div class="bg-white rounded-xl shadow p-6">
+        <form action="{{ route('admin.rooms.update', $room->id) }}" method="POST" enctype="multipart/form-data" class="space-y-5">
             @csrf
             @method('PUT')
 
-            <!-- Ringkasan Error -->
-            @if ($errors->any())
-                <div class="rounded-xl border border-red-200 bg-red-50 p-4">
-                    <p class="text-sm font-semibold text-red-700">
-                        Form belum dapat disimpan. Periksa kembali:
-                    </p>
-                    <ul class="mt-2 list-inside list-disc space-y-1 text-sm text-red-600">
-                        @foreach ($errors->all() as $error)
-                            <li>{{ $error }}</li>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">Properti Kost</label>
+                    <select name="property_id" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                        @foreach($properties as $property)
+                            <option value="{{ $property->id }}" {{ old('property_id', $room->property_id) == $property->id ? 'selected' : '' }}>
+                                {{ $property->nama_properti }}
+                            </option>
                         @endforeach
-                    </ul>
+                    </select>
                 </div>
-            @endif
-
-            <!-- Ringkasan Kamar -->
-            <div class="rounded-xl border border-blue-100 bg-blue-50 p-4">
-                <p class="text-xs font-medium text-blue-600">
-                    Kamar yang sedang diedit
-                </p>
-                <p class="mt-1 text-lg font-bold text-blue-900">
-                    {{ $room->nomor_kamar }}
-                </p>
-                <p class="mt-1 text-xs text-blue-700">
-                    ID Unit Kamar: {{ $room->id }}
-                </p>
-            </div>
-
-            <!-- Properti -->
-            <div>
-                <label for="property_id" class="mb-2 block text-sm font-semibold text-gray-700">
-                    Pilih Properti Kost <span class="text-red-500">*</span>
-                </label>
-
-                <select
-                    id="property_id"
-                    name="property_id"
-                    required
-                    aria-invalid="{{ $errors->has('property_id') ? 'true' : 'false' }}"
-                    class="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 @error('property_id') border-red-500 @enderror"
-                >
-                    @foreach($properties as $prop)
-                        <option value="{{ $prop->id }}"
-                            {{ old('property_id', $room->property_id) == $prop->id ? 'selected' : '' }}>
-                            {{ $prop->nama_properti }}
-                        </option>
-                    @endforeach
-                </select>
-
-                @error('property_id')
-                    <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>
-                @enderror
-            </div>
-
-            <!-- Tipe dan Nomor Kamar -->
-            <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
 
                 <div>
-                    <label for="tipe_kamar_id" class="mb-2 block text-sm font-semibold text-gray-700">
-                        Pilih Tipe Kamar <span class="text-red-500">*</span>
-                    </label>
-
-                    <select
-                        id="tipe_kamar_id"
-                        name="tipe_kamar_id"
-                        required
-                        aria-invalid="{{ $errors->has('tipe_kamar_id') ? 'true' : 'false' }}"
-                        class="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 @error('tipe_kamar_id') border-red-500 @enderror"
-                    >
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">Tipe Kamar</label>
+                    <select name="tipe_kamar_id" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
                         @foreach($roomTypes as $type)
-                            <option value="{{ $type->id }}"
-                                {{ old('tipe_kamar_id', $room->tipe_kamar_id) == $type->id ? 'selected' : '' }}>
+                            <option value="{{ $type->id }}" {{ old('tipe_kamar_id', $room->tipe_kamar_id) == $type->id ? 'selected' : '' }}>
                                 {{ $type->nama_tipe }}
                             </option>
                         @endforeach
                     </select>
-
-                    @error('tipe_kamar_id')
-                        <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>
-                    @enderror
                 </div>
-
-                <div>
-                    <label for="nomor_kamar" class="mb-2 block text-sm font-semibold text-gray-700">
-                        Nomor Kamar <span class="text-red-500">*</span>
-                    </label>
-
-                    <input
-                        type="text"
-                        id="nomor_kamar"
-                        name="nomor_kamar"
-                        value="{{ old('nomor_kamar', $room->nomor_kamar) }}"
-                        placeholder="Contoh: 101"
-                        maxlength="10"
-                        required
-                        aria-invalid="{{ $errors->has('nomor_kamar') ? 'true' : 'false' }}"
-                        class="w-full rounded-xl border border-gray-300 px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 @error('nomor_kamar') border-red-500 @enderror"
-                    >
-
-                    @error('nomor_kamar')
-                        <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>
-                    @enderror
-                </div>
-
             </div>
 
-            <!-- Lantai dan Harga -->
-            <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
-
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                    <label for="lantai" class="mb-2 block text-sm font-semibold text-gray-700">
-                        Lantai <span class="text-red-500">*</span>
-                    </label>
-
-                    <input
-                        type="number"
-                        id="lantai"
-                        name="lantai"
-                        value="{{ old('lantai', $room->lantai) }}"
-                        min="1"
-                        step="1"
-                        required
-                        placeholder="Contoh: 1"
-                        aria-invalid="{{ $errors->has('lantai') ? 'true' : 'false' }}"
-                        class="w-full rounded-xl border border-gray-300 px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 @error('lantai') border-red-500 @enderror"
-                    >
-
-                    @error('lantai')
-                        <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>
-                    @enderror
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">Nomor Kamar</label>
+                    <input type="text" name="nomor_kamar" value="{{ old('nomor_kamar', $room->nomor_kamar) }}" required
+                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
                 </div>
 
                 <div>
-                    <label for="harga" class="mb-2 block text-sm font-semibold text-gray-700">
-                        Harga Sewa Bulanan (Rp) <span class="text-red-500">*</span>
-                    </label>
-
-                    <div class="relative">
-                        <span class="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-medium text-gray-500">
-                            Rp
-                        </span>
-
-                        <input
-                            type="number"
-                            id="harga"
-                            name="harga"
-                            value="{{ old('harga', $room->harga) }}"
-                            min="0"
-                            step="0.01"
-                            required
-                            placeholder="750000"
-                            aria-invalid="{{ $errors->has('harga') ? 'true' : 'false' }}"
-                            class="w-full rounded-xl border border-gray-300 py-3 pl-12 pr-4 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 @error('harga') border-red-500 @enderror"
-                        >
-                    </div>
-
-                    @error('harga')
-                        <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>
-                    @enderror
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">Lantai</label>
+                    <input type="number" name="lantai" value="{{ old('lantai', $room->lantai ?? 1) }}" min="1" required
+                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
                 </div>
 
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">Harga Sewa / Bulan (Rp)</label>
+                    <input type="number" name="harga" value="{{ old('harga', $room->harga) }}" min="0" required
+                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                </div>
             </div>
 
-            <!-- Status -->
             <div>
-                <label for="status" class="mb-2 block text-sm font-semibold text-gray-700">
-                    Status Kamar <span class="text-red-500">*</span>
-                </label>
+                <label class="block text-sm font-semibold text-gray-700 mb-1">Fasilitas Kamar</label>
+                <textarea name="fasilitas" rows="3"
+                    class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">{{ old('fasilitas', $room->fasilitas) }}</textarea>
+            </div>
 
-                <select
-                    id="status"
-                    name="status"
-                    required
-                    aria-invalid="{{ $errors->has('status') ? 'true' : 'false' }}"
-                    class="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 @error('status') border-red-500 @enderror"
-                >
-                    <option value="tersedia"
-                        {{ old('status', $room->status) == 'tersedia' ? 'selected' : '' }}>
-                        Tersedia
-                    </option>
-
-                    <option value="terisi"
-                        {{ old('status', $room->status) == 'terisi' ? 'selected' : '' }}>
-                        Terisi
-                    </option>
-
-                    <option value="perbaikan"
-                        {{ old('status', $room->status) == 'perbaikan' ? 'selected' : '' }}>
-                        Perbaikan
-                    </option>
+            <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-1">Status Ketersediaan</label>
+                <select name="status" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                    <option value="tersedia" {{ old('status', $room->status) === 'tersedia' ? 'selected' : '' }}>Tersedia</option>
+                    <option value="terisi" {{ old('status', $room->status) === 'terisi' ? 'selected' : '' }}>Terisi</option>
+                    <option value="perbaikan" {{ old('status', $room->status) === 'perbaikan' ? 'selected' : '' }}>Perbaikan</option>
                 </select>
-
-                @error('status')
-                    <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>
-                @enderror
             </div>
 
-            <!-- Informasi -->
-            <div class="rounded-xl border border-amber-100 bg-amber-50 p-4">
-                <p class="text-sm font-semibold text-amber-800">
-                    Perhatian
-                </p>
-                <p class="mt-1 text-xs leading-5 text-amber-700">
-                    Perubahan informasi kamar akan langsung diperbarui pada sistem.
-                    Pastikan properti, tipe kamar, harga, dan status sudah benar.
-                </p>
+            <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-1">
+                    Tambah Foto Baru (Opsional, Bisa Lebih dari 1 Foto)
+                </label>
+                <input type="file" name="fotos[]" multiple accept="image/jpeg,image/png,image/jpg,image/webp"
+                    class="w-full text-sm text-gray-600 border border-gray-300 rounded-lg p-2 file:mr-4 file:py-1.5 file:px-4 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 file:font-semibold">
             </div>
 
-            <!-- Tombol -->
-            <div class="flex flex-col-reverse gap-3 border-t border-gray-100 pt-5 sm:flex-row sm:justify-end">
-
-                <a href="{{ route('admin.rooms.index') }}"
-                   class="inline-flex items-center justify-center rounded-xl border border-gray-300 px-5 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-50">
-                    Batal
-                </a>
-
-                <button
-                    type="submit"
-                    class="inline-flex items-center justify-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-                >
-                    Perbarui Kamar
+            <div class="pt-3 flex items-center gap-3">
+                <button type="submit" class="bg-blue-600 text-white px-5 py-2.5 rounded-lg text-sm font-semibold hover:bg-blue-700">
+                    Simpan Perubahan
                 </button>
-
+                <a href="{{ route('admin.rooms.index') }}" class="text-sm text-gray-600 hover:underline">Batal</a>
             </div>
-
         </form>
     </div>
 </div>
