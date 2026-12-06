@@ -14,7 +14,7 @@ class ContractController extends Controller
     public function index()
     {
         $contracts = Contract::whereHas('room.property')
-            ->with(['room.property', 'user.user'])
+            ->with(['room.property', 'user.user', 'invoices'])
             ->latest()
             ->get();
 
@@ -23,7 +23,10 @@ class ContractController extends Controller
 
     public function create()
     {
-        $rooms = Room::where('status', 'tersedia')->with('property')->get();
+        $rooms = Room::where('status', 'tersedia')
+            ->with('property')
+            ->get();
+
         $users = ClientUser::with('user')->get();
 
         return view('admin.contracts.create', compact('rooms', 'users'));
@@ -38,7 +41,7 @@ class ContractController extends Controller
             'client_user_id' => 'required|exists:client_users,id',
             'start_date'     => "required|date|before_or_equal:{$maxStartDate}",
             'end_date'       => 'required|date|after:start_date',
-            'status'         => 'required|in:aktif,selesai,dibatalkan',
+            'status'         => 'required|in:menunggu,aktif,selesai,dibatalkan',
         ], [
             'start_date.before_or_equal' => 'Tanggal mulai sewa maksimal 30 hari dari hari ini (' . now()->addDays(30)->format('d M Y') . ').',
             'end_date.after'             => 'Tanggal selesai sewa harus setelah tanggal mulai sewa.',
@@ -53,22 +56,36 @@ class ContractController extends Controller
                 ->withErrors(['end_date' => 'Durasi penyewaan maksimal adalah 12 bulan dari tanggal mulai.']);
         }
 
-        $room = Room::with('property')->findOrFail($validated['room_id']);
+        try {
+            DB::transaction(function () use ($validated) {
+                $room = Room::with('property')
+                    ->lockForUpdate()
+                    ->findOrFail($validated['room_id']);
 
-        if ($validated['status'] === 'aktif' && $room->status !== 'tersedia') {
-            return back()
-                ->withInput()
-                ->with('error', "Kamar {$room->nomor_kamar} sedang tidak tersedia (status saat ini: {$room->status}).");
+                if (!$room->property) {
+                    throw new \RuntimeException('Properti kamar tidak ditemukan.');
+                }
+
+                if (
+                    in_array($validated['status'], ['menunggu', 'aktif'])
+                    && $room->status !== 'tersedia'
+                ) {
+                    throw new \RuntimeException(
+                        "Kamar {$room->nomor_kamar} sedang tidak tersedia (status saat ini: {$room->status})."
+                    );
+                }
+
+                $validated['client_id'] = $room->property->client_id;
+                $validated['harga_sewa'] = $room->harga;
+
+                Contract::create($validated);
+
+                // Sinkronisasi status kamar secara otomatis
+                $room->syncStatusFromContracts();
+            });
+        } catch (\RuntimeException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
         }
-
-        DB::transaction(function () use ($validated, $room) {
-            $validated['client_id'] = $room->property->client_id ?? 1;
-
-            Contract::create($validated);
-
-            // Sinkronisasi status kamar secara otomatis
-            $room->syncStatusFromContracts();
-        });
 
         return redirect()->route('admin.contracts.index')
             ->with('success', 'Kontrak sewa berhasil dibuat dan status kamar telah diperbarui otomatis!');
@@ -76,20 +93,36 @@ class ContractController extends Controller
 
     public function edit(Contract $contract)
     {
+        if (in_array($contract->status, [
+            'aktif',
+            'selesai',
+            'dibatalkan'
+        ])) {
+            return redirect()->route('admin.contracts.index')
+                ->with('error', 'Kontrak ini tidak dapat diedit langsung.');
+        }
+
         $rooms = Room::with('property')->get();
         $users = ClientUser::with('user')->get();
 
-        return view('admin.contracts.edit', compact('contract', 'rooms', 'users'));
+        return view('admin.contracts.edit', compact(
+            'contract',
+            'rooms',
+            'users'
+        ));
     }
 
     public function update(Request $request, Contract $contract)
     {
+        if ($contract->status !== 'menunggu') {
+            return back()->with('error', 'Kontrak tidak dapat diedit.');
+        }
+
         $validated = $request->validate([
             'room_id'        => 'required|exists:rooms,id',
             'client_user_id' => 'required|exists:client_users,id',
             'start_date'     => 'required|date',
             'end_date'       => 'required|date|after:start_date',
-            'status'         => 'required|in:aktif,selesai,dibatalkan',
         ], [
             'end_date.after' => 'Tanggal selesai sewa harus setelah tanggal mulai sewa.',
         ]);
@@ -103,29 +136,53 @@ class ContractController extends Controller
                 ->withErrors(['end_date' => 'Durasi penyewaan maksimal adalah 12 bulan dari tanggal mulai.']);
         }
 
-        $oldRoomId = $contract->room_id;
-        $newRoom = Room::with('property')->findOrFail($validated['room_id']);
+        try {
+            DB::transaction(function () use ($validated, $contract) {
+                $locked = Contract::whereKey($contract->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-        // Jika pindah ke kamar baru dengan status aktif, pastikan kamar baru tersedia
-        if ($oldRoomId != $newRoom->id && $validated['status'] === 'aktif' && $newRoom->status !== 'tersedia') {
-            return back()
-                ->withInput()
-                ->with('error', "Kamar {$newRoom->nomor_kamar} sedang tidak tersedia (status saat ini: {$newRoom->status}).");
+                if (!$locked->canBeEditedByTenant()) {
+                    throw new \RuntimeException('Kontrak sudah tidak dapat diubah.');
+                }
+
+                $oldRoom = Room::whereKey($locked->room_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $newRoom = Room::with('property')
+                    ->lockForUpdate()
+                    ->findOrFail($validated['room_id']);
+
+                if ($oldRoom->id != $newRoom->id && $newRoom->status !== 'tersedia') {
+                    throw new \RuntimeException(
+                        "Kamar {$newRoom->nomor_kamar} sedang tidak tersedia (status saat ini: {$newRoom->status})."
+                    );
+                }
+
+                if (!$newRoom->property) {
+                    throw new \RuntimeException('Properti kamar tidak ditemukan.');
+                }
+
+                $locked->update([
+                    'room_id'        => $newRoom->id,
+                    'client_user_id' => $validated['client_user_id'],
+                    'client_id'      => $newRoom->property->client_id,
+                    'start_date'     => $validated['start_date'],
+                    'end_date'       => $validated['end_date'],
+                    'harga_sewa'     => $newRoom->harga,
+                ]);
+
+                // Sinkronisasi status kamar lama (jika pindah kamar) dan kamar baru
+                if ($oldRoom->id != $newRoom->id) {
+                    $oldRoom->syncStatusFromContracts();
+                }
+
+                $newRoom->syncStatusFromContracts();
+            });
+        } catch (\RuntimeException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
         }
-
-        DB::transaction(function () use ($validated, $contract, $oldRoomId, $newRoom) {
-            $validated['client_id'] = $newRoom->property->client_id ?? 1;
-
-            $contract->update($validated);
-
-            // Sinkronisasi otomatis status kamar lama (jika pindah kamar) dan kamar saat ini
-            if ($oldRoomId && $oldRoomId != $newRoom->id) {
-                $oldRoom = Room::find($oldRoomId);
-                $oldRoom?->syncStatusFromContracts();
-            }
-
-            $newRoom->syncStatusFromContracts();
-        });
 
         return redirect()->route('admin.contracts.index')
             ->with('success', 'Data kontrak sewa berhasil diperbarui dan status kamar telah disinkronkan!');
@@ -133,16 +190,69 @@ class ContractController extends Controller
 
     public function destroy(Contract $contract)
     {
-        DB::transaction(function () use ($contract) {
-            $room = $contract->room;
+        if ($contract->status === 'aktif') {
+            return back()->with(
+                'error',
+                'Kontrak aktif tidak dapat dihapus. Selesaikan atau batalkan kontrak terlebih dahulu.'
+            );
+        }
 
-            $contract->delete();
+        try {
+            DB::transaction(function () use ($contract) {
+                $locked = Contract::whereKey($contract->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            // Sinkronisasi status kamar secara otomatis setelah kontrak dihapus
-            $room?->syncStatusFromContracts();
-        });
+                // Lindungi riwayat pembayaran yang sudah diverifikasi.
+                $hasVerifiedPayment = $locked->invoices()
+                    ->whereHas('payments', function ($query) {
+                        $query->where('status', 'diverifikasi');
+                    })->exists();
+
+                if ($hasVerifiedPayment) {
+                    throw new \RuntimeException(
+                        'Kontrak memiliki pembayaran terverifikasi. Data tidak boleh dihapus agar riwayat keuangan tetap aman.'
+                    );
+                }
+
+                $roomId = $locked->room_id;
+
+                // Hapus file bukti pembayaran yang belum diverifikasi.
+                $proofs = $locked->invoices()
+                    ->with('payments')
+                    ->get()
+                    ->flatMap(fn ($invoice) => $invoice->payments)
+                    ->pluck('bukti_pembayaran')
+                    ->filter();
+
+                foreach ($proofs as $proof) {
+                    $path = public_path($proof);
+
+                    if (is_file($path)) {
+                        @unlink($path);
+                    }
+                }
+
+                // Relasi invoice/payment/extension menggunakan FK cascade.
+                $locked->delete();
+
+                $roomHasOtherCurrentContract = Contract::where('room_id', $roomId)
+                    ->whereIn('status', ['menunggu', 'aktif'])
+                    ->exists();
+
+                if (!$roomHasOtherCurrentContract) {
+                    // syncStatusFromContracts() menjaga kamar berstatus 'perbaikan'
+                    Room::find($roomId)?->syncStatusFromContracts();
+                }
+            });
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         return redirect()->route('admin.contracts.index')
-            ->with('success', 'Kontrak sewa berhasil dihapus dan status kamar telah diperbarui otomatis!');
+            ->with(
+                'success',
+                'Kontrak dan tagihan yang belum memiliki pembayaran terverifikasi berhasil dihapus.'
+            );
     }
 }

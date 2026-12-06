@@ -127,10 +127,16 @@
                                         Lunas
                                     </span>
 
-                                @elseif($invoice->status == 'belum_lunas')
+                                @elseif(in_array($invoice->status, ['belum_bayar', 'belum_lunas', 'sebagian']))
 
                                     <span class="inline-block px-3 py-1 text-xs font-semibold rounded-lg bg-yellow-100 text-yellow-800">
-                                        Belum Lunas
+                                        {{ $invoice->status === 'sebagian' ? 'Dibayar Sebagian' : 'Belum Lunas' }}
+                                    </span>
+
+                                @elseif($invoice->status == 'dibatalkan')
+
+                                    <span class="inline-block px-3 py-1 text-xs font-semibold rounded-lg bg-gray-100 text-gray-700">
+                                        Dibatalkan
                                     </span>
 
                                 @else

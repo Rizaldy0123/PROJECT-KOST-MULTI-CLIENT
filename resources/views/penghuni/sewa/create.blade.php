@@ -1,221 +1,249 @@
 @extends('layouts.penghuni')
 
-@section('title', 'Sewa Kamar - KostWangi')
+@section('title', 'Pesan Banyak Kamar - KostWangi')
 
 @section('content')
-<div class="max-w-6xl mx-auto space-y-6">
 
-    {{-- Header --}}
-    <div>
-        <a href="{{ route('penghuni.dashboard') }}"
-            class="inline-flex items-center text-sm text-blue-600 hover:text-blue-800 hover:underline">
-            &larr; Kembali ke Dashboard
-        </a>
+<div class="mb-6">
+    <a href="{{ route('penghuni.dashboard') }}"
+        class="text-sm text-blue-600 hover:underline">
+        &larr; Kembali ke Dashboard
+    </a>
 
-        <h1 class="text-2xl font-bold text-gray-800 mt-3">
-            Sewa Kamar {{ $room->nomor_kamar }}
-        </h1>
+    <h1 class="text-2xl font-bold text-gray-800 mt-2">
+        Pemesanan Kamar
+    </h1>
 
-        <p class="text-sm text-gray-500 mt-1">
-            Lengkapi informasi penyewaan kamar berikut.
-        </p>
-    </div>
-
-    {{-- Keterangan Kolom --}}
-    <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-gray-500">
-        <span><span class="text-red-500 font-bold">*</span> Wajib diisi</span>
-        <span>Kolom tanpa tanda bintang bersifat opsional</span>
-    </div>
-
-    {{-- Ringkasan Error --}}
-    @if ($errors->any())
-        <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-4 rounded-xl text-sm"
-            role="alert">
-            <p class="font-semibold mb-2">Penyewaan belum dapat diproses.</p>
-            <ul class="list-disc list-inside space-y-1">
-                @foreach ($errors->all() as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
-            </ul>
-        </div>
-    @endif
-
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-
-        {{-- Informasi Kamar --}}
-        <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5 sm:p-6 h-fit">
-
-            <p class="text-xs font-semibold uppercase tracking-wide text-gray-400">
-                Informasi Properti
-            </p>
-
-            <h2 class="text-lg font-bold text-gray-800 mt-2">
-                {{ $room->property->nama_properti ?? '-' }}
-            </h2>
-
-            <p class="text-sm text-gray-500 mt-1">
-                {{ $room->property->alamat ?? '' }}
-            </p>
-
-            <div class="border-t mt-4 pt-4 space-y-3">
-                <div class="flex justify-between gap-3 text-sm">
-                    <span class="text-gray-500">Nomor Kamar</span>
-                    <span class="font-semibold text-gray-800">
-                        {{ $room->nomor_kamar }}
-                    </span>
-                </div>
-
-                <div class="flex justify-between gap-3 text-sm">
-                    <span class="text-gray-500">Tipe Kamar</span>
-                    <span class="font-semibold text-gray-800 text-right">
-                        {{ $room->roomType->nama_tipe ?? '-' }}
-                    </span>
-                </div>
-
-                @if ($room->roomType)
-                    <div class="flex justify-between gap-3 text-sm">
-                        <span class="text-gray-500">Kapasitas</span>
-                        <span class="font-semibold text-gray-800">
-                            {{ $room->roomType->kapasitas }} orang
-                        </span>
-                    </div>
-                @endif
-            </div>
-
-            <div class="border-t mt-4 pt-4">
-                <p class="text-xs text-gray-500">Harga Sewa per Bulan</p>
-                <p class="text-2xl font-bold text-blue-600 mt-1">
-                    Rp{{ number_format($room->harga, 0, ',', '.') }}
-                    <span class="text-xs text-gray-500 font-normal">/bulan</span>
-                </p>
-            </div>
-        </div>
-
-        {{-- Form Penyewaan --}}
-        <div class="lg:col-span-2 bg-white rounded-xl border border-gray-200 shadow-sm p-5 sm:p-6">
-
-            <div class="mb-6">
-                <h2 class="text-lg font-bold text-gray-800">Form Penyewaan Kamar</h2>
-                <p class="text-sm text-gray-500 mt-1">
-                    Tentukan tanggal mulai dan durasi penyewaan.
-                </p>
-            </div>
-
-            <form action="{{ route('penghuni.sewa.store') }}"
-                method="POST"
-                class="space-y-5">
-
-                @csrf
-
-                <input type="hidden" name="room_id" value="{{ $room->id }}">
-
-                {{-- Tanggal Mulai --}}
-                <div>
-                    <label for="start_date"
-                        class="block text-sm font-semibold text-gray-700 mb-2">
-                        Tanggal Mulai Sewa
-                        <span class="text-red-500">*</span>
-                    </label>
-
-                    <input
-                        type="date"
-                        id="start_date"
-                        name="start_date"
-                        min="{{ now()->toDateString() }}"
-                        value="{{ old('start_date', now()->toDateString()) }}"
-                        required
-                        aria-invalid="{{ $errors->has('start_date') ? 'true' : 'false' }}"
-                        class="w-full border rounded-lg p-3 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500
-                        @error('start_date') border-red-500 @else border-gray-300 @enderror">
-
-                    @error('start_date')
-                        <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                {{-- Durasi Sewa --}}
-                <div>
-                    <label for="durasi"
-                        class="block text-sm font-semibold text-gray-700 mb-2">
-                        Durasi Sewa (bulan)
-                        <span class="text-red-500">*</span>
-                    </label>
-
-                    <input
-                        type="number"
-                        id="durasi"
-                        name="durasi_bulan"
-                        min="1"
-                        max="24"
-                        step="1"
-                        value="{{ old('durasi_bulan', 1) }}"
-                        required
-                        aria-invalid="{{ $errors->has('durasi_bulan') ? 'true' : 'false' }}"
-                        class="w-full border rounded-lg p-3 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500
-                        @error('durasi_bulan') border-red-500 @else border-gray-300 @enderror">
-
-                    <p class="text-xs text-gray-500 mt-1">
-                        Durasi penyewaan minimal 1 bulan dan maksimal 24 bulan.
-                    </p>
-
-                    @error('durasi_bulan')
-                        <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                {{-- Estimasi Total --}}
-                <div class="bg-blue-50 border border-blue-100 rounded-xl p-4">
-                    <p class="text-sm text-gray-600">Estimasi Total Sewa</p>
-
-                    <p id="total" class="text-2xl font-bold text-blue-600 mt-1">
-                        Rp{{ number_format($room->harga, 0, ',', '.') }}
-                    </p>
-
-                    <p class="text-xs text-gray-500 mt-1">
-                        Perhitungan berdasarkan harga kamar dikalikan durasi sewa.
-                    </p>
-                </div>
-
-                {{-- Tombol --}}
-                <div class="pt-4 border-t flex flex-col-reverse sm:flex-row gap-3">
-
-                    <a href="{{ route('penghuni.dashboard') }}"
-                        class="w-full sm:w-auto text-center px-5 py-2.5 bg-gray-100
-                        text-gray-600 hover:bg-gray-200 text-sm font-medium rounded-lg transition">
-                        Batal
-                    </a>
-
-                    <button
-                        type="submit"
-                        class="w-full sm:w-auto px-5 py-2.5 bg-blue-600 hover:bg-blue-700
-                        text-white text-sm font-semibold rounded-lg transition">
-                        Konfirmasi Sewa
-                    </button>
-
-                </div>
-            </form>
-        </div>
-    </div>
+    <p class="text-sm text-gray-500 mt-1">
+        Pilih satu atau beberapa kamar sekaligus.
+    </p>
 </div>
+
+@if(session('error'))
+    <div class="bg-red-50 text-red-700 border border-red-200 rounded-lg p-4 mb-5">
+        {{ session('error') }}
+    </div>
+@endif
+
+@if($errors->any())
+    <div class="bg-red-50 text-red-700 border border-red-200 rounded-lg p-4 mb-5">
+        <ul class="list-disc list-inside">
+            @foreach($errors->all() as $error)
+                <li>{{ $error }}</li>
+            @endforeach
+        </ul>
+    </div>
+@endif
+
+<form action="{{ route('penghuni.sewa.store') }}"
+    method="POST">
+
+    @csrf
+
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mb-6">
+
+        @foreach($rooms as $room)
+
+            <label class="cursor-pointer block">
+
+                <input
+                    type="checkbox"
+                    name="room_ids[]"
+                    value="{{ $room->id }}"
+                    class="peer sr-only pilihan-kamar"
+                    data-harga="{{ $room->harga }}"
+                    {{ in_array($room->id, old('room_ids', $selectedRoomId ? [(int) $selectedRoomId] : [])) ? 'checked' : '' }}
+                >
+
+                <div class="border-2 border-gray-200 rounded-xl p-5 bg-white
+                    peer-checked:border-blue-600
+                    peer-checked:bg-blue-50
+                    hover:border-blue-400 transition">
+
+                    <div class="flex justify-between items-start">
+
+                        <div>
+                            <p class="text-xs text-gray-500">
+                                {{ $room->property->nama_properti }}
+                            </p>
+
+                            <h3 class="font-bold text-lg text-gray-800">
+                                Kamar {{ $room->nomor_kamar }}
+                            </h3>
+                        </div>
+
+                        <span class="text-blue-600 font-bold">
+                            <input
+                                type="checkbox"
+                                disabled
+                                class="w-5 h-5"
+                            >
+                        </span>
+
+                    </div>
+
+                    <p class="text-sm text-gray-500 mt-2">
+                        Tipe:
+                        {{ $room->roomType->nama_tipe ?? '-' }}
+                    </p>
+
+                    <p class="text-sm text-gray-500">
+                        Kapasitas:
+                        {{ $room->roomType->kapasitas ?? '-' }} orang
+                    </p>
+
+                    <p class="text-blue-600 font-bold text-lg mt-4">
+                        Rp{{ number_format($room->harga, 0, ',', '.') }}
+                        <span class="text-xs text-gray-500 font-normal">
+                            / bulan
+                        </span>
+                    </p>
+
+                    <div class="text-xs text-green-600 mt-2">
+                        Tersedia
+                    </div>
+
+                </div>
+
+            </label>
+
+        @endforeach
+
+    </div>
+
+    <div class="bg-white rounded-xl shadow p-6">
+
+        <h2 class="font-bold text-lg mb-4">
+            Informasi Penyewaan
+        </h2>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+            <div>
+                <label class="block text-sm font-medium mb-2">
+                    Tanggal Mulai Sewa
+                </label>
+
+                <input
+                    type="date"
+                    name="start_date"
+                    min="{{ now()->toDateString() }}"
+                    value="{{ old('start_date', now()->toDateString()) }}"
+                    class="w-full border rounded-lg p-3"
+                    required
+                >
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium mb-2">
+                    Durasi Sewa (Bulan)
+                </label>
+
+                <input
+                    type="number"
+                    id="durasi"
+                    name="durasi_bulan"
+                    min="1"
+                    max="12"
+                    value="{{ old('durasi_bulan', 1) }}"
+                    class="w-full border rounded-lg p-3"
+                    required
+                >
+            </div>
+
+        </div>
+
+        <div class="bg-blue-50 rounded-lg p-5 mt-5">
+
+            <div class="flex justify-between mb-2">
+                <span class="text-gray-600">
+                    Jumlah kamar dipilih
+                </span>
+
+                <strong id="jumlah-kamar">0 kamar</strong>
+            </div>
+
+            <div class="flex justify-between">
+                <span class="text-gray-600">
+                    Estimasi total sewa
+                </span>
+
+                <strong id="total" class="text-xl text-blue-600">
+                    Rp0
+                </strong>
+            </div>
+
+            <p class="text-xs text-gray-500 mt-2">
+                Total dihitung dari seluruh kamar yang dipilih
+                dikalikan durasi sewa.
+            </p>
+
+        </div>
+
+        <div class="flex flex-wrap gap-3 mt-6">
+
+            <button
+                type="submit"
+                class="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 font-semibold"
+            >
+                Konfirmasi Pesanan
+            </button>
+
+            <a href="{{ route('penghuni.dashboard') }}"
+                class="px-6 py-3 text-gray-600 hover:underline">
+                Batal
+            </a>
+
+        </div>
+
+    </div>
+
+</form>
 
 {{-- Perhitungan Estimasi Total --}}
 <script>
-    document.addEventListener('DOMContentLoaded', function () {
-        const harga = {{ (int) $room->harga }};
-        const durasi = document.getElementById('durasi');
-        const total = document.getElementById('total');
+    const pilihanKamar = document.querySelectorAll('.pilihan-kamar');
+    const durasi = document.getElementById('durasi');
 
-        function hitung() {
-            const jumlahBulan = Math.max(
-                1,
-                Math.min(24, parseInt(durasi.value) || 1)
-            );
+    const totalElement = document.getElementById('total');
+    const jumlahElement = document.getElementById('jumlah-kamar');
 
-            total.textContent = 'Rp' + (harga * jumlahBulan).toLocaleString('id-ID');
-        }
+    function hitungTotal() {
 
-        durasi.addEventListener('input', hitung);
-        hitung();
+        let totalHarga = 0;
+        let jumlahKamar = 0;
+
+        pilihanKamar.forEach(kamar => {
+
+            if (kamar.checked) {
+
+                totalHarga += Number(kamar.dataset.harga);
+                jumlahKamar++;
+
+            }
+
+        });
+
+        const bulan = Math.max(
+            1,
+            parseInt(durasi.value) || 1
+        );
+
+        const total = totalHarga * bulan;
+
+        jumlahElement.textContent = jumlahKamar + ' kamar';
+
+        totalElement.textContent =
+            'Rp' + total.toLocaleString('id-ID');
+    }
+
+    pilihanKamar.forEach(kamar => {
+        kamar.addEventListener('change', hitungTotal);
     });
+
+    durasi.addEventListener('input', hitungTotal);
+
+    hitungTotal();
 </script>
+
 @endsection

@@ -1,4 +1,3 @@
-```blade
 @extends('layouts.penghuni')
 
 @section('title', 'Notifikasi - KostWangi')
@@ -94,4 +93,3 @@
     </section>
 </div>
 @endsection
-```

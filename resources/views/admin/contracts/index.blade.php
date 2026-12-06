@@ -121,13 +121,19 @@
 
                             {{-- Harga Kamar --}}
                             <td class="px-4 py-4 font-semibold text-gray-700 whitespace-nowrap">
-                                Rp {{ number_format($contract->room->harga ?? 0, 0, ',', '.') }}
+                                Rp {{ number_format($contract->harga_sewa ?? $contract->room->harga ?? 0, 0, ',', '.') }}
                             </td>
 
                             {{-- Status Kontrak --}}
                             <td class="px-4 py-4 whitespace-nowrap">
 
-                                @if($contract->status == 'aktif')
+                                @if($contract->status == 'menunggu')
+
+                                    <span class="inline-block px-3 py-1 text-xs font-semibold rounded-lg bg-yellow-100 text-yellow-800">
+                                        Menunggu
+                                    </span>
+
+                                @elseif($contract->status == 'aktif')
 
                                     <span class="inline-block px-3 py-1 text-xs font-semibold rounded-lg bg-green-100 text-green-800">
                                         Aktif
@@ -156,11 +162,13 @@
 
                                 <div class="flex items-center justify-center gap-3">
 
-                                    {{-- Tombol Edit --}}
-                                    <a href="{{ route('admin.contracts.edit', $contract->id) }}"
-                                       class="text-blue-600 hover:text-blue-800 hover:underline font-medium">
-                                        Edit
-                                    </a>
+                                    {{-- Tombol Edit (hanya kontrak yang masih menunggu) --}}
+                                    @if($contract->status === 'menunggu')
+                                        <a href="{{ route('admin.contracts.edit', $contract->id) }}"
+                                           class="text-blue-600 hover:text-blue-800 hover:underline font-medium">
+                                            Edit
+                                        </a>
+                                    @endif
 
                                     {{-- Tombol Hapus --}}
                                     <form action="{{ route('admin.contracts.destroy', $contract->id) }}"

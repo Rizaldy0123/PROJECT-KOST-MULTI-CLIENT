@@ -112,7 +112,7 @@ class Room extends Model
         }
 
         $hasActiveContract = $this->contracts()
-            ->where('status', 'aktif')
+            ->whereIn('status', ['menunggu', 'aktif'])
             ->exists();
 
         $this->update([

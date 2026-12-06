@@ -16,22 +16,33 @@ class Payment extends Model
         'client_user_id',
         'metode_pembayaran',
         'jumlah',
+        'jenis_pembayaran',
         'bukti_pembayaran',
         'status',
         'tanggal_bayar',
     ];
 
+    protected $casts = [
+        'jumlah' => 'decimal:2',
+        'tanggal_bayar' => 'date',
+    ];
+
     public function invoice(): BelongsTo
     {
-        return $this->belongsTo(Invoice::class, 'invoice_id');
+        return $this->belongsTo(
+            Invoice::class,
+            'invoice_id'
+        );
     }
 
     public function clientUser(): BelongsTo
     {
-        return $this->belongsTo(ClientUser::class, 'client_user_id');
+        return $this->belongsTo(
+            ClientUser::class,
+            'client_user_id'
+        );
     }
 
-    // Accessor kompatibilitas untuk view Admin (index & receipt)
     public function getJumlahBayarAttribute()
     {
         return $this->jumlah;
@@ -44,6 +55,11 @@ class Payment extends Model
 
     public function getNomorPembayaranAttribute(): string
     {
-        return 'PAY-' . str_pad((string) $this->id, 4, '0', STR_PAD_LEFT);
+        return 'PAY-' . str_pad(
+            (string) $this->id,
+            4,
+            '0',
+            STR_PAD_LEFT
+        );
     }
 }

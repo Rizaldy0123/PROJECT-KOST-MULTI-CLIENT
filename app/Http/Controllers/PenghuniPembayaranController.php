@@ -3,53 +3,63 @@
 namespace App\Http\Controllers;
 
 use App\Models\Invoice;
-use App\Models\Notification;
 use App\Models\Payment;
+use App\Models\Notification;
+use App\Models\Client;
 use App\Traits\ResolvesPenghuni;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
-/**
- * @method \App\Models\ClientUser currentPenghuni()
- */
 class PenghuniPembayaranController extends Controller
 {
     use ResolvesPenghuni;
 
-    // Halaman Form Pembayaran Tagihan oleh Penghuni
     public function create(Invoice $invoice)
     {
-        $this->authorizeInvoice($invoice);
+        $clientUser = $this->authorizeInvoice($invoice);
 
-        if ($invoice->status === 'lunas') {
+        if (in_array($invoice->status, ['lunas', 'dibatalkan'])) {
             return redirect()->route('penghuni.tagihan')
-                ->with('error', 'Tagihan ini sudah berstatus lunas.');
+                ->with('error', 'Tagihan tidak dapat dibayar.');
         }
 
-        if ($invoice->status === 'dibatalkan') {
-            return redirect()->route('penghuni.tagihan')
-                ->with('error', 'Tagihan yang dibatalkan tidak dapat dibayar.');
-        }
+        $sudahDibayar = $invoice->payments()
+            ->where('status', 'diverifikasi')
+            ->sum('jumlah');
 
-        $invoice->load(['contract.room.property', 'contract.room.roomType']);
+        $sisa = max(0, $invoice->jumlah - $sudahDibayar);
+
+        $pembayaranPertama = $sudahDibayar <= 0;
+
+        $hasPendingPayment = $invoice->payments()
+            ->where('status', 'pending')
+            ->exists();
+
+        $persentaseDp = (float) (
+            Client::whereKey($invoice->client_id)
+                ->value('persentase_dp') ?? 30
+        );
+
+        $minimalDp = $pembayaranPertama
+            ? $this->hitungMinimalPembayaran($invoice, $sisa)
+            : 1;
 
         return view('penghuni.bayar', [
             'user' => Auth::user(),
             'invoice' => $invoice,
+            'sisa' => $sisa,
+            'minimalDp' => $minimalDp,
+            'persentaseDp' => $persentaseDp,
+            'pembayaranPertama' => $pembayaranPertama,
+            'hasPendingPayment' => $hasPendingPayment,
         ]);
     }
 
-    // Proses Simpan Pembayaran Penghuni
     public function store(Request $request, Invoice $invoice)
     {
         $clientUser = $this->authorizeInvoice($invoice);
-
-        if ($invoice->status === 'lunas' || $invoice->status === 'dibatalkan') {
-            return redirect()->route('penghuni.tagihan')
-                ->with('error', 'Tagihan ini tidak dapat diproses lagi.');
-        }
 
         $validated = $request->validate([
             'metode_pembayaran' => [
@@ -63,6 +73,7 @@ class PenghuniPembayaranController extends Controller
                     'E-Wallet (DANA / GoPay / OVO)',
                 ]),
             ],
+            'jumlah' => 'required|numeric|min:1',
             'bukti_pembayaran' => [
                 'required',
                 'image',
@@ -73,6 +84,10 @@ class PenghuniPembayaranController extends Controller
             'metode_pembayaran.required' => 'Metode pembayaran wajib dipilih.',
             'metode_pembayaran.string' => 'Metode pembayaran tidak valid.',
             'metode_pembayaran.in' => 'Silakan pilih metode pembayaran yang tersedia.',
+
+            'jumlah.required' => 'Jumlah pembayaran wajib diisi.',
+            'jumlah.numeric' => 'Jumlah pembayaran harus berupa angka.',
+            'jumlah.min' => 'Jumlah pembayaran minimal Rp1.',
 
             'bukti_pembayaran.required' => 'Bukti pembayaran wajib diunggah.',
             'bukti_pembayaran.image' => 'Bukti pembayaran harus berupa gambar.',
@@ -100,42 +115,115 @@ class PenghuniPembayaranController extends Controller
             $buktiPath = 'uploads/payments/' . $filename;
         }
 
-        DB::transaction(function () use (
-            $invoice,
-            $clientUser,
-            $validated,
-            $buktiPath
-        ) {
-            Payment::create([
-                'invoice_id' => $invoice->id,
-                'client_user_id' => $clientUser->id,
-                'metode_pembayaran' => $validated['metode_pembayaran'],
-                'jumlah' => $invoice->jumlah,
-                'bukti_pembayaran' => $buktiPath,
-                'status' => 'diverifikasi',
-                'tanggal_bayar' => now()->toDateString(),
-            ]);
+        try {
+            DB::transaction(function () use (
+                $invoice,
+                $clientUser,
+                $validated,
+                $buktiPath
+            ) {
+                $invoice = Invoice::whereKey($invoice->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            $invoice->update([
-                'status' => 'lunas',
-            ]);
+                if (in_array($invoice->status, ['lunas', 'dibatalkan'])) {
+                    throw new \RuntimeException(
+                        'Tagihan sudah tidak dapat dibayar.'
+                    );
+                }
 
-            // Kirim notifikasi kepada penghuni.
-            if ($clientUser->user_id) {
-                $nominal = number_format($invoice->jumlah, 0, ',', '.');
+                $sudahDibayar = $invoice->payments()
+                    ->where('status', 'diverifikasi')
+                    ->sum('jumlah');
 
-                Notification::create([
-                    'client_id' => $invoice->client_id,
-                    'user_id' => $clientUser->user_id,
-                    'tipe_notifikasi' => 'pembayaran',
-                    'pesan' => "Pembayaran tagihan {$invoice->jenis_tagihan} sebesar Rp {$nominal} via {$validated['metode_pembayaran']} berhasil dicatat (LUNAS).",
-                    'status_baca' => 0,
+                $pending = $invoice->payments()
+                    ->where('status', 'pending')
+                    ->exists();
+
+                if ($pending) {
+                    throw new \RuntimeException(
+                        'Masih ada pembayaran yang menunggu verifikasi.'
+                    );
+                }
+
+                $sisa = $invoice->jumlah - $sudahDibayar;
+
+                if ($validated['jumlah'] > $sisa) {
+                    throw new \RuntimeException(
+                        'Jumlah pembayaran melebihi sisa tagihan.'
+                    );
+                }
+
+                $pembayaranPertama = $sudahDibayar <= 0;
+
+                $minimalDp = $pembayaranPertama
+                    ? $this->hitungMinimalPembayaran($invoice, $sisa)
+                    : 1;
+
+                if ($validated['jumlah'] < $minimalDp) {
+                    throw new \RuntimeException(
+                        'Jumlah pembayaran pertama belum memenuhi persentase DP yang ditetapkan pengelola.'
+                    );
+                }
+
+                $jenis = $pembayaranPertama
+                    ? 'dp'
+                    : 'pelunasan';
+
+                Payment::create([
+                    'invoice_id' => $invoice->id,
+                    'client_user_id' => $clientUser->id,
+                    'metode_pembayaran' => $validated['metode_pembayaran'],
+                    'jumlah' => $validated['jumlah'],
+                    'jenis_pembayaran' => $jenis,
+                    'bukti_pembayaran' => $buktiPath,
+                    'status' => 'pending',
+                    'tanggal_bayar' => now(),
                 ]);
+
+                if ($clientUser->user_id) {
+                    Notification::create([
+                        'client_id' => $invoice->client_id,
+                        'user_id' => $clientUser->user_id,
+                        'tipe_notifikasi' => 'pembayaran',
+                        'pesan' => 'Pembayaran Anda telah dikirim dan menunggu verifikasi admin.',
+                        'status_baca' => 0,
+                    ]);
+                }
+            });
+        } catch (\RuntimeException $e) {
+            // Hapus bukti yang sudah terunggah karena pembayaran ditolak.
+            if ($buktiPath && is_file(public_path($buktiPath))) {
+                @unlink(public_path($buktiPath));
             }
-        });
+
+            return back()->withInput()->with('error', $e->getMessage());
+        }
 
         return redirect()->route('penghuni.pembayaran')
-            ->with('success', 'Pembayaran berhasil dikirim! Tagihan Anda telah dinyatakan lunas.');
+            ->with(
+                'success',
+                'Bukti pembayaran berhasil dikirim. Menunggu verifikasi admin.'
+            );
+    }
+
+    /**
+     * Hitung minimal pembayaran (persentase DP dari total tagihan).
+     */
+    private function hitungMinimalPembayaran(
+        Invoice $invoice,
+        float|int $sisa
+    ): int {
+        $persentaseDp = (float) (
+            Client::whereKey($invoice->client_id)
+                ->value('persentase_dp') ?? 30
+        );
+
+        $minimal = (int) ceil(
+            (float) $invoice->jumlah * $persentaseDp / 100
+        );
+
+        return min((int) $sisa, $minimal);
     }
 
     // Pastikan tagihan benar-benar milik penghuni yang sedang login.
@@ -146,8 +234,9 @@ class PenghuniPembayaranController extends Controller
         $invoice->loadMissing('contract');
 
         abort_unless(
-            $invoice->contract
-                && (int) $invoice->contract->client_user_id === (int) $clientUser->id,
+            $invoice->contract &&
+            (int) $invoice->contract->client_user_id === (int) $clientUser->id &&
+            (int) $invoice->contract->client_id === (int) $invoice->client_id,
             403
         );
 

@@ -74,6 +74,7 @@
                         <th class="p-4 whitespace-nowrap">Tanggal Bayar</th>
                         <th class="p-4 whitespace-nowrap">Jumlah Bayar</th>
                         <th class="p-4 whitespace-nowrap">Metode</th>
+                        <th class="p-4 whitespace-nowrap">Status</th>
                         <th class="p-4 whitespace-nowrap">Bukti</th>
                         <th class="p-4 text-center whitespace-nowrap sticky right-0 z-20 bg-gray-50 shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.2)]">
                             Aksi
@@ -113,6 +114,16 @@
                             </td>
 
                             <td class="p-4 whitespace-nowrap">
+                                @if($payment->status === 'pending')
+                                    <span class="px-2 py-1 text-xs font-semibold rounded bg-yellow-100 text-yellow-800">Menunggu Verifikasi</span>
+                                @elseif($payment->status === 'diverifikasi')
+                                    <span class="px-2 py-1 text-xs font-semibold rounded bg-green-100 text-green-800">Diverifikasi</span>
+                                @else
+                                    <span class="px-2 py-1 text-xs font-semibold rounded bg-red-100 text-red-800">Ditolak</span>
+                                @endif
+                            </td>
+
+                            <td class="p-4 whitespace-nowrap">
                                 @if($payment->bukti_transfer)
                                     <a href="{{ asset($payment->bukti_transfer) }}"
                                        target="_blank"
@@ -128,6 +139,26 @@
 
                             <td class="p-4 text-center whitespace-nowrap sticky right-0 z-10 bg-white shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.2)]">
                                 <div class="flex items-center justify-center gap-3">
+                                    @if($payment->status === 'pending')
+                                        <form action="{{ route('admin.payments.verify', $payment) }}" method="POST" class="inline">
+                                            @csrf
+                                            <button type="submit"
+                                                    class="bg-green-600 text-white px-3 py-1.5 rounded hover:bg-green-700"
+                                                    onclick="return confirm('Verifikasi pembayaran ini?')">
+                                                Terima
+                                            </button>
+                                        </form>
+
+                                        <form action="{{ route('admin.payments.reject', $payment) }}" method="POST" class="inline">
+                                            @csrf
+                                            <button type="submit"
+                                                    class="bg-red-600 text-white px-3 py-1.5 rounded hover:bg-red-700"
+                                                    onclick="return confirm('Tolak pembayaran ini?')">
+                                                Tolak
+                                            </button>
+                                        </form>
+                                    @endif
+
                                     <a href="{{ route('admin.payments.receipt', $payment->id) }}"
                                        target="_blank"
                                        class="text-green-600 hover:underline font-medium">
@@ -151,7 +182,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="p-6 text-center text-gray-400">
+                            <td colspan="8" class="p-6 text-center text-gray-400">
                                 Tidak ada data pembayaran ditemukan.
                             </td>
                         </tr>

@@ -75,11 +75,29 @@ class PenghuniDashboardController extends Controller
         ));
     }
 
+
     public function tagihan()
     {
         $shared = $this->sharedPageData();
-        $contract = $shared['contract'];
-        $invoices = $contract ? $contract->invoices : collect();
+
+        $clientUser = $shared['clientUser'];
+
+        // Ambil semua tagihan dari seluruh kontrak penghuni.
+        $invoices = \App\Models\Invoice::whereHas(
+            'contract',
+            function ($query) use ($clientUser) {
+                $query->where(
+                    'client_user_id',
+                    $clientUser->id
+                );
+            }
+        )
+            ->with([
+                'contract.room.property',
+                'payments',
+            ])
+            ->latest()
+            ->get();
 
         return view('penghuni.tagihan', array_merge($shared, [
             'invoices' => $invoices,

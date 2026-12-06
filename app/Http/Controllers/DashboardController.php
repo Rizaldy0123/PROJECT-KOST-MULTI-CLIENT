@@ -15,21 +15,34 @@ class DashboardController extends Controller
     {
         // 1. Ringkasan Properti & Kamar
         $totalProperties = Property::count();
+
         $totalRooms = Room::whereHas('property')->count();
-        $kamarTerisi = Room::whereHas('property')->where('status', 'terisi')->count();
-        $kamarTersedia = Room::whereHas('property')->where('status', 'tersedia')->count();
+
+        $kamarTerisi = Room::whereHas('property')
+            ->where('status', 'terisi')
+            ->count();
+
+        $kamarTersedia = Room::whereHas('property')
+            ->where('status', 'tersedia')
+            ->count();
 
         // 2. Ringkasan Kontrak & Keuangan
-        $kontrakAktif = Contract::whereHas('room.property')->where('status', 'aktif')->count();
+        $kontrakAktif = Contract::whereHas('room.property')
+            ->where('status', 'aktif')
+            ->count();
 
         $pendapatanBulanIni = Invoice::whereHas('contract.room.property')
             ->where('status', 'lunas')
             ->whereMonth('created_at', now()->month)
             ->sum('jumlah');
 
-        // Tambahan: Total Tagihan Belum Lunas (Piutang)
+        // Total tagihan belum lunas
         $totalPiutang = Invoice::whereHas('contract.room.property')
-            ->where('status', 'belum_lunas')
+            ->whereIn('status', [
+                'belum_bayar',
+                'sebagian',
+                'terlambat'
+            ])
             ->sum('jumlah');
 
         // 3. Tiket Perbaikan & Tagihan Terbaru
