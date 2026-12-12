@@ -11,6 +11,9 @@ use App\Models\Room;
 use App\Traits\ResolvesPenghuni;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Models\ClientUser;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Log;
 
 class PenghuniDashboardController extends Controller
 {
@@ -174,6 +177,7 @@ class PenghuniDashboardController extends Controller
         return back()->with('success', 'Notifikasi ditandai sudah dibaca.');
     }
 
+
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -183,7 +187,6 @@ class PenghuniDashboardController extends Controller
             'judul.required' => 'Judul masalah wajib diisi.',
             'judul.string' => 'Judul masalah harus berupa teks.',
             'judul.max' => 'Judul masalah maksimal 100 karakter.',
-
             'deskripsi.required' => 'Detail kerusakan wajib diisi.',
             'deskripsi.string' => 'Detail kerusakan harus berupa teks.',
             'deskripsi.max' => 'Detail kerusakan maksimal 500 karakter.',
@@ -201,7 +204,7 @@ class PenghuniDashboardController extends Controller
                 ->with('error', 'Anda belum memiliki sewa aktif, sehingga belum bisa mengajukan keluhan.');
         }
 
-        MaintenanceTicket::create([
+        $ticket = MaintenanceTicket::create([
             'client_id' => $clientUser->client_id,
             'room_id' => $contract->room_id,
             'pelapor_id' => $clientUser->id,
@@ -210,9 +213,50 @@ class PenghuniDashboardController extends Controller
             'status' => 'diajukan',
         ]);
 
+        $namaPenghuni = $clientUser->user?->nama ?? 'Penghuni';
+
+        $pesan = "Penghuni {$namaPenghuni} mengajukan keluhan pemeliharaan: {$ticket->judul}.";
+
+        $admins = ClientUser::with('user')
+            ->where('client_id', $clientUser->client_id)
+            ->where('role', 'admin_client')
+            ->where('is_active', 1)
+            ->get();
+
+        foreach ($admins as $admin) {
+            $adminUser = $admin->user;
+
+            if (! $adminUser) {
+                continue;
+            }
+
+            Notification::create([
+                'client_id' => $clientUser->client_id,
+                'user_id' => $adminUser->id,
+                'tipe_notifikasi' => 'pemeliharaan',
+                'pesan' => $pesan,
+                'status_baca' => 0,
+            ]);
+
+            if (! empty($adminUser->email)) {
+                try {
+                    Mail::raw($pesan, function ($message) use ($adminUser) {
+                        $message->to($adminUser->email)
+                            ->subject('Pengajuan Pemeliharaan KostWangi');
+                    });
+                } catch (\Throwable $e) {
+                    Log::error('Gagal mengirim email pemeliharaan kepada admin.', [
+                        'ticket_id' => $ticket->id,
+                        'email' => $adminUser->email,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+        }
+
         return redirect()
             ->route('penghuni.keluhan')
-            ->with('success', 'Keluhan berhasil diajukan!');
+            ->with('success', 'Keluhan berhasil diajukan dan admin telah diberi notifikasi!');
     }
 
     private function activeContract($clientUser): ?Contract

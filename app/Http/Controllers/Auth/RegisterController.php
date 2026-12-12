@@ -27,10 +27,11 @@ class RegisterController extends Controller
 
         // Gunakan 'password_hash' sesuai dengan struktur database tim Anda
         $user = User::create([
-            'nama'          => $request->nama,
-            'email'         => $request->email,
-            'password_hash' => Hash::make($request->password), 
-            'role'          => 'penghuni',
+        'nama'          => $request->nama,
+        'email'         => $request->email,
+        'password_hash' => Hash::make($request->password),
+        'no_hp'         => $request->no_hp,
+        'role'          => 'penghuni',
         ]);
 
         // Hubungkan ke tabel client_users

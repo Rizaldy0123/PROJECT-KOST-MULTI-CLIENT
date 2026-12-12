@@ -57,6 +57,7 @@ class PenghuniPembayaranController extends Controller
         ]);
     }
 
+    
     public function store(Request $request, Invoice $invoice)
     {
         $clientUser = $this->authorizeInvoice($invoice);
@@ -84,32 +85,26 @@ class PenghuniPembayaranController extends Controller
             'metode_pembayaran.required' => 'Metode pembayaran wajib dipilih.',
             'metode_pembayaran.string' => 'Metode pembayaran tidak valid.',
             'metode_pembayaran.in' => 'Silakan pilih metode pembayaran yang tersedia.',
-
             'jumlah.required' => 'Jumlah pembayaran wajib diisi.',
             'jumlah.numeric' => 'Jumlah pembayaran harus berupa angka.',
             'jumlah.min' => 'Jumlah pembayaran minimal Rp1.',
-
             'bukti_pembayaran.required' => 'Bukti pembayaran wajib diunggah.',
             'bukti_pembayaran.image' => 'Bukti pembayaran harus berupa gambar.',
             'bukti_pembayaran.mimes' => 'Format bukti pembayaran harus JPG, JPEG, atau PNG.',
             'bukti_pembayaran.max' => 'Ukuran bukti pembayaran maksimal 2 MB.',
         ]);
 
-        // Simpan file bukti pembayaran.
         $buktiPath = null;
 
         if ($request->hasFile('bukti_pembayaran')) {
             $file = $request->file('bukti_pembayaran');
-
             $directory = public_path('uploads/payments');
 
             if (! is_dir($directory)) {
                 mkdir($directory, 0755, true);
             }
 
-            // Gunakan nama file acak agar tidak menimpa file sebelumnya.
             $filename = time() . '_' . $file->hashName();
-
             $file->move($directory, $filename);
 
             $buktiPath = 'uploads/payments/' . $filename;
@@ -166,9 +161,7 @@ class PenghuniPembayaranController extends Controller
                     );
                 }
 
-                $jenis = $pembayaranPertama
-                    ? 'dp'
-                    : 'pelunasan';
+                $jenis = $pembayaranPertama ? 'dp' : 'pelunasan';
 
                 Payment::create([
                     'invoice_id' => $invoice->id,
@@ -192,7 +185,6 @@ class PenghuniPembayaranController extends Controller
                 }
             });
         } catch (\RuntimeException $e) {
-            // Hapus bukti yang sudah terunggah karena pembayaran ditolak.
             if ($buktiPath && is_file(public_path($buktiPath))) {
                 @unlink(public_path($buktiPath));
             }
@@ -203,7 +195,7 @@ class PenghuniPembayaranController extends Controller
         return redirect()->route('penghuni.pembayaran')
             ->with(
                 'success',
-                'Bukti pembayaran berhasil dikirim. Menunggu verifikasi admin.'
+                'Bukti pembayaran berhasil dikirim dan sedang menunggu verifikasi admin.'
             );
     }
 
@@ -226,7 +218,6 @@ class PenghuniPembayaranController extends Controller
         return min((int) $sisa, $minimal);
     }
 
-    // Pastikan tagihan benar-benar milik penghuni yang sedang login.
     private function authorizeInvoice(Invoice $invoice)
     {
         $clientUser = $this->currentPenghuni();
@@ -234,11 +225,11 @@ class PenghuniPembayaranController extends Controller
         $invoice->loadMissing('contract');
 
         abort_unless(
-            $invoice->contract &&
-            (int) $invoice->contract->client_user_id === (int) $clientUser->id &&
-            (int) $invoice->contract->client_id === (int) $invoice->client_id,
-            403
-        );
+    $invoice->contract &&
+    (int) $invoice->contract->client_user_id === (int) $clientUser->id &&
+    (int) $invoice->contract->client_id === (int) $invoice->client_id,
+    403
+);
 
         return $clientUser;
     }

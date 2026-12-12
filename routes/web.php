@@ -176,7 +176,7 @@ Route::middleware('auth')->group(function () {
         '/penghuni/pembayaran',
         [PenghuniDashboardController::class, 'pembayaran']
     )->name('penghuni.pembayaran');
-
+    
     Route::get(
         '/penghuni/keluhan',
         [PenghuniDashboardController::class, 'keluhan']

@@ -80,6 +80,7 @@
 
             {{-- Nomor HP --}}
             <div>
+
                 <label for="no_hp" class="block text-sm font-medium text-gray-700">
                     Nomor HP / WhatsApp <span class="text-red-600">*</span>
                 </label>
@@ -100,6 +101,9 @@
                 @error('no_hp')
                     <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
                 @enderror
+                <label class="block text-sm font-medium text-gray-700">Nomor HP </label>
+                <input type="text" name="no_hp" value="{{ old('no_hp') }}" required class="w-full mt-1 p-2 border rounded-md focus:ring-blue-500 focus:border-blue-500">
+
             </div>
 
             {{-- Password --}}
