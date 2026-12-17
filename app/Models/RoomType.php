@@ -8,12 +8,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use App\Traits\BelongsToClient; // 1. Import Trait
 
 class RoomType extends Model
-{
+{   
     use BelongsToClient; // 2. Terapkan Trait
 
     protected $table = 'room_types';
 
-        protected $fillable = [
+    protected $fillable = [
+        'client_id',
         'nama_tipe',
         'harga_default',
         'kapasitas',

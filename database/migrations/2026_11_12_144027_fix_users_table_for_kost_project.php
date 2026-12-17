@@ -9,24 +9,54 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('users', function (Blueprint $table) {
-            $table->dropColumn([
-                'name',
-                'email_verified_at',
-                'password',
-                'remember_token',
-            ]);
+        // Hapus kolom bawaan Laravel jika memang tersedia
+        foreach ([
+            'name',
+            'email_verified_at',
+            'password',
+            'remember_token'
+        ] as $column) {
+            if (Schema::hasColumn('users', $column)) {
+                Schema::table('users', function (Blueprint $table) use ($column) {
+                    $table->dropColumn($column);
+                });
+            }
+        }
 
-            $table->string('nama', 100)->after('id');
-            $table->string('password_hash', 255)->after('email');
-            $table->string('no_hp', 20)->nullable()->after('password_hash');
-            $table->enum('status', ['aktif', 'nonaktif', 'pending'])
-                ->default('aktif')->after('no_hp');
-        });
+        // Tambahkan kolom hanya jika belum tersedia
+        if (!Schema::hasColumn('users', 'nama')) {
+            Schema::table('users', function (Blueprint $table) {
+                $table->string('nama', 100)->after('id');
+            });
+        }
+
+        if (!Schema::hasColumn('users', 'password_hash')) {
+            Schema::table('users', function (Blueprint $table) {
+                $table->string('password_hash', 255)->after('email');
+            });
+        }
+
+        if (!Schema::hasColumn('users', 'no_hp')) {
+            Schema::table('users', function (Blueprint $table) {
+                $table->string('no_hp', 20)
+                    ->nullable()
+                    ->after('password_hash');
+            });
+        }
+
+        if (!Schema::hasColumn('users', 'status')) {
+            Schema::table('users', function (Blueprint $table) {
+                $table->enum('status', [
+                    'aktif',
+                    'nonaktif',
+                    'pending'
+                ])->default('aktif')->after('no_hp');
+            });
+        }
     }
 
     public function down(): void
     {
-        // Rollback belum disediakan.
+        // Tidak melakukan rollback otomatis.
     }
 };

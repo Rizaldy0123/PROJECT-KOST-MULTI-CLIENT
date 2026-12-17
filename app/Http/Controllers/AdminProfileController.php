@@ -22,6 +22,7 @@ class AdminProfileController extends Controller
 
     public function update(Request $request)
     {
+        /** @var \App\Models\User $user */
         $user = Auth::user();
         $clientId = session('active_client_id') ?? $user->client_id ?? null;
         $client = $clientId ? Client::find($clientId) : null;
@@ -102,6 +103,7 @@ class AdminProfileController extends Controller
             'password.confirmed'        => 'Konfirmasi password baru tidak cocok.',
         ]);
 
+        /** @var \App\Models\User $user */
         $user = Auth::user();
 
         if (!Hash::check($request->current_password, $user->password)) {

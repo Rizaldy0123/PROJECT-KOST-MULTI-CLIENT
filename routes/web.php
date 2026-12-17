@@ -91,9 +91,9 @@ Route::middleware('auth')->group(function () {
         )->name('payments.receipt');
 
         Route::post(
-            '/payments/{payment}/verify',
+            '/payments/{payment}/approve',
             [PaymentController::class, 'verify']
-        )->name('payments.verify');
+        )->name('payments.approve');
 
         Route::post(
             '/payments/{payment}/reject',
@@ -176,7 +176,7 @@ Route::middleware('auth')->group(function () {
         '/penghuni/pembayaran',
         [PenghuniDashboardController::class, 'pembayaran']
     )->name('penghuni.pembayaran');
-    
+
     Route::get(
         '/penghuni/keluhan',
         [PenghuniDashboardController::class, 'keluhan']
