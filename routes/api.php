@@ -2,14 +2,22 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\AuthApiController;
 use App\Http\Controllers\Api\RoomTypeApiController;
 
-Route::post('/register', [AuthController::class, 'register']);
-Route::post('/login', [AuthController::class, 'login']);
-
+// AUTHENTICATION
+Route::post('/login', [AuthApiController::class, 'login']);
+// ROUTE YANG MEMBUTUHKAN TOKEN
 Route::middleware('auth:sanctum')->group(function () {
-    Route::post('/logout', [AuthController::class, 'logout']);
+   
+ Route::post('/register-admin', [AuthApiController::class, 'registerAdmin']);
+    Route::post('/logout', [AuthApiController::class, 'logout']);
 
-    Route::apiResource('/room-types', RoomTypeApiController::class);
+    // CRUD TIPE KAMAR
+    Route::get('/room-types', [RoomTypeApiController::class, 'index']);
+    Route::post('/room-types', [RoomTypeApiController::class, 'store']);
+    Route::get('/room-types/{id}', [RoomTypeApiController::class, 'show']);
+    Route::put('/room-types/{id}', [RoomTypeApiController::class, 'update']);
+    Route::delete('/room-types/{id}', [RoomTypeApiController::class, 'destroy']);
+
 });
