@@ -1,4 +1,4 @@
-FROM serversideup/php:8.4-fpm-nginx AS app
+FROM serversideup/php:8.4-frankenphp AS app
 USER root
 RUN install-php-extensions intl
 USER www-data
