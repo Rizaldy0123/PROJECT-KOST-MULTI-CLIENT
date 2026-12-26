@@ -13,14 +13,32 @@ RUN npm run build
 # Tahap 2: Laravel + PHP 8.4 + Apache
 FROM php:8.4-apache
 
-RUN apt-get update && apt-get install -y \
-    git unzip libicu-dev libzip-dev \
-    libpng-dev libjpeg62-turbo-dev libfreetype6-dev \
-    && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install \
-       pdo_mysql mbstring bcmath exif gd intl zip opcache \
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        git \
+        unzip \
+        libicu-dev \
+        libzip-dev \
+        libpng-dev \
+        libjpeg62-turbo-dev \
+        libfreetype6-dev \
+    && docker-php-ext-configure gd \
+        --with-freetype \
+        --with-jpeg \
+    && docker-php-ext-install -j$(nproc) \
+        pdo_mysql \
+        mbstring \
+        bcmath \
+        exif \
+        gd \
+        intl \
+        zip \
+        opcache \
     && a2enmod rewrite headers \
+    && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
+
 
 WORKDIR /var/www/html
 
